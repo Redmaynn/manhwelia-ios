@@ -100,10 +100,10 @@ final class ManhweliaAPI: ObservableObject {
         csrfToken = nil
     }
 
-    func series(page: Int = 1, query: String = "") async throws -> SeriesPage {
+    func series(page: Int = 1, query: String = "", sort: String = "updated") async throws -> SeriesPage {
         var parts = URLComponents(url: Self.origin.appending(path: "/api/series"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [
-            URLQueryItem(name: "sort", value: "updated"),
+            URLQueryItem(name: "sort", value: sort),
             URLQueryItem(name: "page", value: String(page)),
             URLQueryItem(name: "limit", value: "24"),
         ]

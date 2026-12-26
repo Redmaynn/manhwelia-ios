@@ -20,6 +20,7 @@ struct RootView: View {
                 .tabItem { Label("Hesap", systemImage: "person.crop.circle") }
         }
         .tint(MWTheme.purple)
+        .toolbarBackground(MWTheme.surface, for: .tabBar)
         .background(MWTheme.background)
     }
 }

@@ -9,13 +9,38 @@ struct CatalogView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var searchTask: Task<Void, Never>?
-    private let columns = [GridItem(.flexible(), spacing: 13), GridItem(.flexible(), spacing: 13)]
+    @State private var sort = "updated"
+    @State private var requestID = UUID()
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 13)]
+    private let sorts = [("updated", "Güncel"), ("popular", "Popüler"), ("rating", "En yüksek puan"), ("newest", "Yeni"), ("alpha", "A–Z")]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 searchBox
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sorts, id: \.0) { option in
+                            Button {
+                                sort = option.0
+                                searchTask?.cancel()
+                                searchTask = Task { await load(page: 1, append: false) }
+                            } label: {
+                                Text(option.1).font(.caption.bold()).padding(.horizontal, 15).padding(.vertical, 11)
+                                    .background(sort == option.0 ? MWTheme.purple : MWTheme.surface, in: Capsule())
+                                    .foregroundStyle(sort == option.0 ? Color.black : Color.white)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                if !loading && error == nil && items.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(MWTheme.purple)
+                        Text("Seri bulunamadı").font(.headline)
+                        Text("Başka bir arama deneyebilirsin.").font(.caption).foregroundStyle(MWTheme.muted)
+                    }.frame(maxWidth: .infinity).padding(30)
+                }
                 LazyVGrid(columns: columns, spacing: 18) {
                     ForEach(items.indices, id: \.self) { index in
                         let item = items[index]
@@ -37,6 +62,7 @@ struct CatalogView: View {
         .background(MWTheme.background.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .toolbar(.hidden, for: .navigationBar)
+        .refreshable { await load(page: 1, append: false) }
         .task { if items.isEmpty { await load(page: 1, append: false) } }
     }
 
@@ -65,14 +91,20 @@ struct CatalogView: View {
     }
 
     private func load(page requested: Int, append: Bool) async {
-        guard !loading, requested <= totalPages || requested == 1 else { return }
+        guard !append || (!loading && requested <= totalPages) else { return }
+        let current = UUID()
+        requestID = current
         loading = true; error = nil
         do {
-            let result = try await api.series(page: requested, query: query)
-            if append { items += result.items } else { items = result.items }
+            let result = try await api.series(page: requested, query: query, sort: sort)
+            guard requestID == current else { return }
+            if append {
+                let existing = Set(items.map(\.id))
+                items += result.items.filter { !existing.contains($0.id) }
+            } else { items = result.items }
             page = result.page; totalPages = result.totalPages
-        } catch { self.error = error.localizedDescription }
-        loading = false
+        } catch { if requestID == current && !Task.isCancelled { self.error = error.localizedDescription } }
+        if requestID == current { loading = false }
     }
 }
 

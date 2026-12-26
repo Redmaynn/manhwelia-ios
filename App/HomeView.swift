@@ -5,6 +5,9 @@ struct HomeView: View {
     @State private var data: HomePayload?
     @State private var loading = true
     @State private var error: String?
+    @State private var history: [ReadingHistoryItem] = []
+    @State private var featuredIndex = 0
+    @State private var catalogFallback: [SeriesCard] = []
 
     var body: some View {
         ScrollView {
@@ -17,22 +20,72 @@ struct HomeView: View {
                         .frame(width: 46, height: 46).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
                 }.padding(.horizontal, 18).padding(.top, 10)
                 if loading { ProgressView().tint(MWTheme.purple).frame(maxWidth: .infinity).padding(40) }
-                if let error, data == nil { errorCard(error) }
+                if !history.isEmpty { resumeShelf }
+                if let error, data == nil, catalogFallback.isEmpty { errorCard(error) }
+                if !catalogFallback.isEmpty {
+                    shelf("Seriler", subtitle: "Kütüphaneyi keşfet", items: catalogFallback)
+                }
                 if let data {
                     if let announcement = data.announcements?.first { announcementBanner(announcement) }
-                    if let featured = data.featured?.first ?? data.trending?.first ?? data.latest?.first { featuredBanner(featured) }
+                    let highlights = Array((data.featured?.isEmpty == false ? data.featured! : (data.trending?.isEmpty == false ? data.trending! : data.latest ?? [])).prefix(5))
+                    if !highlights.isEmpty {
+                        TabView(selection: $featuredIndex) {
+                            ForEach(highlights.indices, id: \.self) { index in
+                                featuredBanner(highlights[index]).tag(index)
+                            }
+                        }.tabViewStyle(.page(indexDisplayMode: .always)).frame(height: 284)
+                    }
                     shelf("Şimdi yükselişte", subtitle: "Okurların konuştuğu seriler", items: data.trending ?? [])
                     shelf("Yeni bölümler", subtitle: "Kaldığın yerden devam et", items: data.latest ?? [])
                     shelf("Editörün seçtikleri", subtitle: "Manhwelia ekibinden öneriler", items: data.editorsPicks ?? [])
                     shelf("En çok okunanlar", subtitle: "Topluluğun favorileri", items: data.popular ?? [])
+                    shelf("Yeni seriler", subtitle: "Yeni hikâyeler keşfet", items: data.newSeries ?? [])
                 }
             }.padding(.vertical, 12)
         }
         .background(MWTheme.background.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .toolbar(.hidden, for: .navigationBar)
-        .refreshable { await load() }
+        .refreshable { await load(); await loadHistory() }
         .task { if data == nil { await load() } }
+        .task(id: api.user?.id) { await loadHistory() }
+        .onAppear { Task { await loadHistory() } }
+    }
+
+    private var resumeShelf: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Kaldığın yerden devam et").font(.title3.bold()).padding(.horizontal, 18)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(history.prefix(8))) { item in
+                        let series = SeriesCard(id: item.seriesId, slug: item.seriesSlug, title: item.seriesTitle, description: nil, type: nil, status: nil, coverUrl: item.coverUrl, bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
+                        let chapter = Chapter(id: item.chapterId, seriesId: item.seriesId, chapterNumber: item.chapterNumber, title: item.chapterTitle, slug: item.chapterSlug, pageCount: 0, publishState: "published")
+                        NavigationLink {
+                            ReaderView(series: series, chapter: chapter)
+                        } label: {
+                            HStack(spacing: 12) {
+                                CoverView(path: item.coverUrl, width: 62)
+                                VStack(alignment: .leading, spacing: 7) {
+                                    Text(item.seriesTitle).font(.subheadline.bold()).lineLimit(2)
+                                    Text("Bölüm \(item.chapterNumber.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
+                                    Label("Devam et", systemImage: "play.fill").font(.caption.bold()).foregroundStyle(MWTheme.purple)
+                                }
+                                Spacer(minLength: 0)
+                            }.padding(12).frame(width: 260, alignment: .leading)
+                             .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 18)
+            }
+        }
+    }
+
+    private func loadHistory() async {
+        guard let userID = api.user?.id else { history = []; return }
+        do {
+            let result = try await api.library()
+            if api.user?.id == userID { history = result.history }
+        } catch { if api.user?.id != userID { history = [] } }
     }
 
     private func announcementBanner(_ item: Announcement) -> some View {
@@ -105,7 +158,11 @@ struct HomeView: View {
 
     private func load() async {
         loading = data == nil; error = nil
-        do { data = try await api.home() } catch { self.error = error.localizedDescription }
+        do { data = try await api.home(); catalogFallback = []; featuredIndex = 0 }
+        catch {
+            self.error = error.localizedDescription
+            if data == nil, let result = try? await api.series() { catalogFallback = result.items }
+        }
         loading = false
     }
 }
