@@ -7,180 +7,147 @@ struct SeriesDetailView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var ascending = false
-    @State private var ratingBusy = false
+    @State private var expanded = false
+    @State private var resumeID: String?
+    @State private var unreadOnly = false
     @State private var showComments = false
-    @State private var showLists = false
     @State private var chapterQuery = ""
-    private var chapters: [Chapter] { (detail?.chapters ?? []).sorted { ascending ? $0.chapterNumber < $1.chapterNumber : $0.chapterNumber > $1.chapterNumber } }
+    private var chapters: [Chapter] { detail?.chapters ?? [] }
     private var filteredChapters: [Chapter] {
-        let query = chapterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        return query.isEmpty ? chapters : chapters.filter { $0.label.localizedCaseInsensitiveContains(query) }
+        let term = chapterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let list = chapters.filter {
+            (!unreadOnly || api.progress(for: $0.id) == 0) &&
+            (term.isEmpty || $0.label.localizedCaseInsensitiveContains(term))
+        }
+        return ascending ? Array(list.reversed()) : list
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 hero
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(series.title).font(.system(size: 27, weight: .bold, design: .rounded))
-                    HStack(spacing: 13) {
-                        if series.ratingAvg != nil { Label(series.displayRating, systemImage: "star.fill").foregroundStyle(.yellow) }
-                        Text("\(series.totalChapters ?? chapters.count) bölüm").foregroundStyle(MWTheme.muted)
-                        if let status = series.status { Text(status.capitalized).foregroundStyle(MWTheme.muted) }
-                    }.font(.caption.weight(.medium))
-                    if let genres = (detail?.series ?? series).genres, !genres.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 7) {
-                                ForEach(genres, id: \.id) { genre in
-                                    Text(genre.nameTr ?? genre.id).font(.caption.bold()).padding(8).background(MWTheme.surface, in: Capsule())
-                                }
-                            }
+                actions
+                if let text = series.description, !text.isEmpty {
+                    Button { withAnimation { expanded.toggle() } } label: {
+                        HStack(alignment: .top) {
+                            Text(text).lineSpacing(4).font(.subheadline).lineLimit(expanded ? nil : 3)
+                                .multilineTextAlignment(.leading).foregroundStyle(MWTheme.muted)
+                            Spacer(minLength: 0)
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.bold())
                         }
                     }
-                    if let description = detail?.series.description ?? series.description, !description.isEmpty { Text(description).font(.subheadline).foregroundStyle(MWTheme.muted) }
-                    if let first = chapters.min(by: { $0.chapterNumber < $1.chapterNumber }) {
-                        NavigationLink {
-                            ReaderView(series: detail?.series ?? series, chapter: first)
-                        } label: {
-                            Label("Okumaya başla", systemImage: "book.fill")
-                                .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                                .background(MWTheme.purple, in: RoundedRectangle(cornerRadius: 16))
-                                .foregroundStyle(.black)
-                        }.buttonStyle(.plain)
-                    }
-                    Button { api.toggleLocalFavorite(series.id) } label: {
-                        Label(api.favoriteIDs.contains(series.id) ? "Kütüphanede" : "Kütüphaneye ekle", systemImage: api.favoriteIDs.contains(series.id) ? "bookmark.fill" : "bookmark")
-                            .frame(maxWidth: .infinity).padding(.vertical, 9)
-                    }.buttonStyle(.bordered).tint(MWTheme.purple)
-                    Button { showComments = true } label: { Label("Seri yorumları", systemImage: "text.bubble") }
-                        .buttonStyle(.bordered).tint(MWTheme.purple)
                 }
-                HStack {
-                    Text("Bölümler").font(.title3.bold()); Spacer()
-                    Button { ascending.toggle() } label: { Label("Sıralama", systemImage: "arrow.up.arrow.down").font(.caption.bold()) }.tint(MWTheme.purple)
-                }
-                if loading { ProgressView().tint(MWTheme.purple).frame(maxWidth: .infinity).padding(30) }
+                if loading { ProgressView().frame(maxWidth: .infinity) }
                 if let error {
                     Text(error).foregroundStyle(.orange)
-                    Button("Yeniden dene") { Task { await load() } }.buttonStyle(.bordered)
+                    Button("Yeniden dene") { Task { await load() } }
                 }
-                if !chapters.isEmpty {
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
-                        TextField("Bölüm ara", text: $chapterQuery)
-                    }.padding(13).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
-                }
-                LazyVStack(spacing: 9) {
-                    ForEach(filteredChapters) { chapter in
-                        NavigationLink { ReaderView(series: series, chapter: chapter) } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "book.closed").foregroundStyle(MWTheme.purple).frame(width: 40, height: 40).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 12))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(chapter.label).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
-                                    if api.progress(for: chapter.id) > 0 { Text("Sayfa \(api.progress(for: chapter.id))").font(.caption).foregroundStyle(MWTheme.muted) }
-                                }
-                                Spacer(); Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)
-                            }.padding(11).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-                        }.buttonStyle(.plain)
-                    }
-                }
+                if !chapters.isEmpty { chapterList }
+                else if !loading && error == nil { Text("Henüz bölüm yayımlanmadı.") }
                 let related = api.recommendations(for: series.id)
                 if !related.isEmpty {
                     Text("Benzer seriler").font(.title3.bold())
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    ScrollView(.horizontal,showsIndicators: false) {
                         LazyHStack(spacing: 12) {
                             ForEach(related) { item in
                                 NavigationLink { SeriesDetailView(series: item) } label: {
-                                    VStack(alignment: .leading) {
-                                        CoverView(path: item.coverUrl, width: 120)
-                                        Text(item.title).font(.caption.bold()).lineLimit(2).frame(width: 120, alignment: .leading)
-                                    }
+                                    PosterTile(item: item).frame(width: 130)
                                 }.buttonStyle(.plain)
                             }
                         }
                     }
                 }
-            }.padding(18)
-        }
-        .background(MWTheme.backdrop.ignoresSafeArea())
-        .toolbarBackground(MWTheme.background, for: .navigationBar)
+            }.padding(.horizontal,16).padding(.bottom,25)
+        }.background(MWTheme.background.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .sheet(isPresented: $showComments) { CommentsView(targetType: "series", targetId: series.id) }
-        .sheet(isPresented: $showLists) { AddToListView(series: series) }
-        .task { await load() }
+        .task { if detail == nil { await load() } }
+        .onAppear { resumeID = api.localHistory().first { $0.seriesId == series.id }?.chapterId }
     }
 
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteArtwork(url: api.url(series.bannerUrl ?? series.coverUrl)).frame(height: 280)
-            LinearGradient(colors: [.clear, MWTheme.background], startPoint: .center, endPoint: .bottom).frame(height: 280)
-            HStack(alignment: .bottom, spacing: 14) {
-                CoverView(path: series.coverUrl, width: 105).shadow(color: .black.opacity(0.4), radius: 12, y: 6)
-                VStack(alignment: .leading) { Text("MANHWELIA SERİSİ").font(.system(size: 10, weight: .black)).tracking(2).foregroundStyle(MWTheme.purple); Spacer(minLength: 0) }.padding(.bottom, 6)
-            }.padding(14)
-        }.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            RemoteArtwork(url: api.url(series.bannerUrl ?? series.coverUrl), fallback: api.url(series.coverUrl))
+                .blur(radius: series.bannerUrl == nil ? 7 : 0)
+            LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
+            HStack(alignment: .bottom,spacing: 14) {
+                CoverView(path: series.coverUrl,width: 104).shadow(radius: 10)
+                VStack(alignment: .leading,spacing: 8) {
+                    if let status = series.status { Text(status).font(.caption.bold()).foregroundStyle(MWTheme.mint) }
+                    Text(series.title).font(.system(size: 23,weight: .heavy,design: .rounded)).minimumScaleFactor(0.7).lineLimit(4)
+                    Text(series.topics.prefix(3).joined(separator: " • ")).font(.caption).foregroundStyle(MWTheme.muted)
+                }
+            }.padding(.horizontal,14)
+        }.frame(height: 275).clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var actions: some View {
+        let recent = chapters.first { $0.id == resumeID }
+        return HStack(spacing: 9) {
+            if let target = recent ?? chapters.last {
+                NavigationLink { ReaderView(series: series, chapter: target) } label: {
+                    Label(recent == nil ? "Okumaya başla" : "Devam · \(target.chapterNumber.formatted())", systemImage: "play.fill")
+                        .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity).frame(height: 46).background(MWTheme.accent,in: Capsule())
+                }.buttonStyle(.plain)
+            }
+            SaveButton(item: series)
+            Button { showComments = true } label: {
+                Image(systemName: "text.bubble.fill").frame(width: 46,height: 46).background(MWTheme.surface,in: Circle())
+            }.accessibilityLabel("Seri yorumları")
+        }
+    }
+
+    private var chapterList: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Bölümler").font(.title3.bold())
+                Text("\(chapters.count)").font(.caption.bold()).foregroundStyle(MWTheme.muted)
+                Spacer()
+                Button { ascending.toggle() } label: {
+                    Label(ascending ? "İlkten" : "Sondan",systemImage: "arrow.up.arrow.down").font(.caption.bold())
+                }
+            }
+            HStack {
+                Image(systemName: "magnifyingglass")
+                TextField("Bölüm ara",text: $chapterQuery)
+                Button { unreadOnly.toggle() } label: {
+                    Label("Açılmamış",systemImage: unreadOnly ? "checkmark.circle.fill" : "circle")
+                        .font(.caption.bold()).foregroundStyle(unreadOnly ? MWTheme.mint : MWTheme.muted)
+                }
+            }.padding(13).background(MWTheme.surface,in: RoundedRectangle(cornerRadius: 13))
+            let matches = filteredChapters
+            if matches.isEmpty { Text("Eşleşen bölüm yok.").foregroundStyle(MWTheme.muted) }
+            LazyVStack(spacing: 0) {
+                ForEach(matches) { chapter in
+                    NavigationLink { ReaderView(series: series, chapter: chapter) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: chapter.id == resumeID ? "play.fill" : "book")
+                                .foregroundStyle(chapter.id == resumeID ? MWTheme.mint : MWTheme.purple)
+                                .frame(width: 38,height: 38).background(MWTheme.surface,in: Circle())
+                            VStack(alignment: .leading,spacing: 5) {
+                                Text(chapter.label).font(.subheadline.bold()).lineLimit(1)
+                                if api.progress(for: chapter.id) > 0 {
+                                    ProgressView(value: api.progressFraction(for: chapter.id)).tint(MWTheme.mint)
+                                    Text("Sayfa \(api.progress(for: chapter.id))").font(.caption2).foregroundStyle(MWTheme.muted)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)
+                        }.padding(.vertical,11).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    Divider()
+                }
+            }
+        }
     }
 
     private func load() async {
-        do { detail = try await api.detail(slug: series.slug) } catch { self.error = error.localizedDescription }
-        loading = false
-    }
-
-    private func toggleFavorite() async {
-        ratingBusy = true
-        do {
-            try await api.setFavorite(seriesId: series.id, isFavorite: detail?.userState?.favorite?.isFavorite != true)
-            detail = try await api.detail(slug: series.slug)
-        } catch { self.error = error.localizedDescription }
-        ratingBusy = false
-    }
-
-    private func rate(_ score: Int) async {
-        ratingBusy = true
-        do {
-            try await api.rate(seriesId: series.id, score: score)
-            detail = try await api.detail(slug: series.slug)
-        } catch { self.error = error.localizedDescription }
-        ratingBusy = false
-    }
-}
-
-private struct AddToListView: View {
-    @Environment(\.dismiss) private var dismiss
-    let series: SeriesCard
-    @State private var lists: [ReadingList] = []
-    @State private var error: String?
-    @State private var busyId: String?
-
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(lists) { list in
-                    Button {
-                        Task {
-                            busyId = list.id; error = nil
-                            do { try await ManhweliaAPI.shared.addSeriesToList(listId: list.id, seriesId: series.id); dismiss() }
-                            catch { self.error = error.localizedDescription }
-                            busyId = nil
-                        }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading) { Text(list.name ?? "Okuma listesi").font(.subheadline.bold()); Text("\(list.itemsCount ?? 0) seri").font(.caption).foregroundStyle(MWTheme.muted) }
-                            Spacer(); if busyId == list.id { ProgressView() } else { Image(systemName: "plus.circle.fill").foregroundStyle(MWTheme.purple) }
-                        }
-                    }.foregroundStyle(.primary).disabled(busyId != nil)
-                }
-                if let error { Text(error).foregroundStyle(.orange) }
-                if lists.isEmpty { Text("Önce Kütüphane sekmesinden bir liste oluştur.").foregroundStyle(.secondary) }
-            }
-            .scrollContentBackground(.hidden).background(MWTheme.background)
-            .navigationTitle("Listeye ekle")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { dismiss() }.tint(MWTheme.purple) } }
-            .task {
-                do {
-                    let library = try await ManhweliaAPI.shared.library()
-                    lists = library.lists ?? []
-                } catch { self.error = error.localizedDescription }
-            }
-        }.preferredColorScheme(.dark)
+        loading = true
+        error = nil
+        defer { loading = false }
+        do { detail = try await api.detail(slug: series.slug) }
+        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

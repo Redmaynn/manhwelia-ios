@@ -125,11 +125,21 @@ final class ManhweliaAPI: ObservableObject {
         return SeriesPage(items: filtered.dropFirst(start).prefix(24).map(\.card), total: filtered.count, page: page, totalPages: max(1, (filtered.count + 23) / 24))
     }
 
+    func refreshCatalog() { catalogDate = .distantPast }
+
+    func latestNumber(_ id: String) -> Double? {
+        catalog.first { String($0.id) == id }?.lastTrNumber
+    }
+
+    func discover() async throws -> [SeriesCard] {
+        try await catalogRows().sorted { ($0.lastTrDate ?? "") > ($1.lastTrDate ?? "") }.map(\.card)
+    }
+
     func home() async throws -> HomePayload {
         let rows = try await catalogRows()
-        let popular = rows.sorted { ($0.views ?? 0) > ($1.views ?? 0) }.map(\.card)
+        let popular = rows.filter { ($0.views ?? 0) > 0 }.sorted { ($0.views ?? 0) > ($1.views ?? 0) }.map(\.card)
         let latest = rows.sorted { ($0.lastTrDate ?? "") > ($1.lastTrDate ?? "") }.map(\.card)
-        return HomePayload(featured: Array(popular.prefix(5)), trending: nil, popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: nil, announcements: nil)
+        return HomePayload(featured: Array((popular.count >= 3 ? popular : latest).prefix(5)), trending: nil, popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: nil, announcements: nil)
     }
 
     func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
@@ -186,16 +196,18 @@ final class ManhweliaAPI: ObservableObject {
         let rows = try await catalogRows()
         guard let series = rows.first(where: { $0.id == id }) else { throw ManhweliaError.server("Seri bulunamadı.") }
         let chapters: [PagesChapter] = try await request("/api/series/\(id)/chapters")
-        return SeriesDetail(series: series.card, chapters: chapters.map { $0.chapter(seriesID: slug) }, userState: nil)
+        return SeriesDetail(series: series.card, chapters: chapters.sorted { $0.chapterNumber > $1.chapterNumber }.map { $0.chapter(seriesID: slug) }, userState: nil)
     }
 
     func reader(seriesSlug: String, chapterSlug: String) async throws -> ReaderPayload {
         guard let id = Int(chapterSlug), id > 0 else { throw ManhweliaError.invalidURL }
         let result: PagesReader = try await request("/api/reader/\(id)")
+        try Task.checkCancellation()
+        guard !result.pages.isEmpty else { throw ManhweliaError.server("Bölümde görüntülenebilir sayfa yok.") }
         let info = result.chapter
         let series = SeriesCard(id: String(info.seriesId), slug: String(info.seriesId), title: info.seriesTitle, description: nil, type: nil, status: nil, coverUrl: PagesSeries.image(info.seriesCover), bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
         let chapter = ReaderChapter(id: String(info.id), seriesId: String(info.seriesId), chapterNumber: info.chapterNumber, title: info.title ?? "", slug: String(info.id), pageCount: result.pages.count)
-        let images = result.pages.map { ChapterImage(id: String($0.id), pageOrder: $0.number, url: $0.url, width: nil, height: nil) }
+        let images = result.pages.sorted { $0.number < $1.number }.enumerated().map { index, page in ChapterImage(id: String(page.id), pageOrder: index + 1, url: page.url, width: nil, height: nil) }
         let local = UserDefaults.standard.integer(forKey: "mw-page-\(id)")
         let recent = ReadingHistoryItem(id: String(info.id), seriesId: series.id, seriesSlug: series.slug, seriesTitle: series.title, coverUrl: series.coverUrl, chapterId: chapter.id, chapterNumber: chapter.chapterNumber, chapterSlug: chapter.slug, chapterTitle: chapter.title)
         var history = localHistory().filter { $0.seriesId != series.id }
@@ -221,11 +233,14 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func recommendations(for id: String? = nil) -> [SeriesCard] {
-        let sourceIDs = id.map { [$0] } ?? localHistory().map(\.seriesId)
-        let genres = Set(catalog.filter { sourceIDs.contains(String($0.id)) }.flatMap { $0.card.genres ?? [] }.map(\.id))
+        let sourceIDs = id.map { [$0] } ?? (localHistory().map(\.seriesId) + Array(favoriteIDs))
+        let genres = Set(catalog.filter { sourceIDs.contains(String($0.id)) }.flatMap { $0.card.genres ?? [] }.map(\.id)).subtracting(["Manhwa", "Manga", "Manhua"])
         guard !genres.isEmpty else { return [] }
         let candidates = catalog.filter { !sourceIDs.contains(String($0.id)) && !genres.isDisjoint(with: ($0.card.genres ?? []).map(\.id)) }
-        return Array(candidates.sorted { ($0.views ?? 0) > ($1.views ?? 0) }.prefix(12).map(\.card))
+        func affinity(_ row: PagesSeries) -> Int {
+            genres.intersection((row.card.genres ?? []).map(\.id)).count
+        }
+        return Array(candidates.sorted { affinity($0) > affinity($1) }.prefix(12).map(\.card))
     }
 
     func progress(for chapterID: String) -> Int {

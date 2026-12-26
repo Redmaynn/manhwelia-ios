@@ -18,8 +18,13 @@ struct AccountView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Image(systemName: api.user == nil ? "person.crop.circle.badge.questionmark" : "person.crop.circle.fill")
-                    .font(.system(size: 62)).foregroundStyle(MWTheme.purple).padding(.top, 35)
+                if api.user == nil {
+                    Color.clear.frame(height: 165)
+                        .overlay { Image("HomeArtwork").resizable().scaledToFill() }.clipped()
+                        .overlay(LinearGradient(colors: [.clear,MWTheme.background.opacity(0.94)],startPoint: .top,endPoint: .bottom))
+                        .overlay(alignment: .bottomLeading) { Brand().padding() }
+                        .clipShape(RoundedRectangle(cornerRadius: 17))
+                }
                 if let user = api.user {
                     if let banner = user.bannerUrl, let url = api.url(banner) {
                         AsyncImage(url: url) { phase in
@@ -27,7 +32,7 @@ struct AccountView: View {
                         }.frame(height: 115).clipped().clipShape(RoundedRectangle(cornerRadius: 18))
                     }
                     if let avatar = user.avatarUrl {
-                        CoverView(path: avatar, width: 86).clipShape(Circle())
+                        RemoteArtwork(url: api.url(avatar)).frame(width: 86,height: 86).clipShape(Circle())
                     }
                     Text(user.displayName ?? user.username ?? "Manhwelia okuyucusu").font(.title2.bold())
                     Text("@\(user.username ?? "okuyucu")").foregroundStyle(MWTheme.muted)

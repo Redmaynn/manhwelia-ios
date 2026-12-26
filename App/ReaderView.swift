@@ -19,12 +19,14 @@ struct ReaderView: View {
     @State private var showControls = true
     @State private var showComments = false
     @State private var showSettings = false
-    @State private var saveTask: Task<Void, Never>?
+    @State private var showChapters = false
+    @State private var restoring = false
+    @State private var chapterFilter = ""
 
     private var readerBackground: Color {
         switch bgChoice { case "black": return .black; case "paper": return Color(red: 0.93, green: 0.91, blue: 0.85); default: return MWTheme.background }
     }
-    private var images: [ChapterImage] { (data?.images ?? []).sorted { $0.pageOrder < $1.pageOrder } }
+    private var images: [ChapterImage] { data?.images ?? [] }
 
     var body: some View {
         ZStack {
@@ -44,19 +46,55 @@ struct ReaderView: View {
             }
         }
         .toolbar(showControls ? .visible : .hidden, for: .navigationBar)
-        .toolbar(showControls ? .visible : .hidden, for: .tabBar)
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if showControls, let reader = data {
+                VStack(spacing: 0) {
+                    ProgressView(value: Double(currentPage), total: Double(max(1,images.count))).tint(MWTheme.mint)
+                    HStack {
+                        Button { openChapter(reader.prevChapter) } label: {
+                            Image(systemName: "backward.end.fill").frame(width: 44,height: 44)
+                        }.disabled(reader.prevChapter == nil).accessibilityLabel("Önceki bölüm")
+                        Spacer()
+                        Button { chapterFilter = ""; showChapters = true } label: {
+                            Label("Bölümler",systemImage: "list.bullet").font(.subheadline.bold())
+                        }
+                        Spacer()
+                        Text("\(currentPage) / \(images.count)").font(.caption.monospacedDigit().bold())
+                        Button { openChapter(reader.nextChapter) } label: {
+                            Image(systemName: "forward.end.fill").frame(width: 44,height: 44)
+                        }.disabled(reader.nextChapter == nil).accessibilityLabel("Sonraki bölüm")
+                    }.padding(.horizontal,12)
+                }.background(MWTheme.background)
+            }
+        }
+        .sheet(isPresented: $showChapters) {
+            NavigationStack {
+                List((data?.allChapters ?? []).filter {
+                    chapterFilter.isEmpty || $0.chapterNumber.formatted().contains(chapterFilter) || $0.title.localizedCaseInsensitiveContains(chapterFilter)
+                }) { target in
+                    Button {
+                        showChapters = false
+                        if target.id != data?.chapter.id { openChapter(target) }
+                    } label: {
+                        HStack {
+                            Text("Bölüm \(target.chapterNumber.formatted())")
+                            Text(target.title).font(.caption).foregroundStyle(MWTheme.muted).lineLimit(1)
+                            Spacer()
+                            if target.id == data?.chapter.id { Image(systemName: "checkmark") }
+                        }
+                    }
+                }.searchable(text: $chapterFilter,prompt: "Bölüm ara")
+                .navigationTitle("Bölümler").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Kapat") { showChapters = false } }
+            }.presentationDetents([.medium,.large])
+        }
         .statusBarHidden(!showControls)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .navigationTitle(data.map { "Bölüm \($0.chapter.chapterNumber.formatted())" } ?? chapter.label)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if data?.prevChapter != nil {
-                    Button { openChapter(data?.prevChapter) } label: { Image(systemName: "chevron.left") }.accessibilityLabel("Önceki bölüm")
-                }
-                if data?.nextChapter != nil {
-                    Button { openChapter(data?.nextChapter) } label: { Image(systemName: "chevron.right") }.accessibilityLabel("Sonraki bölüm")
-                }
                 Button { showComments = true } label: { Image(systemName: "text.bubble") }.accessibilityLabel("Yorumlar")
                 Button { showSettings = true } label: { Image(systemName: "textformat.size") }.accessibilityLabel("Okuyucu ayarları")
             }
@@ -78,7 +116,9 @@ struct ReaderView: View {
                     ForEach(images) { page in
                         ReaderImage(url: api.url(page.url), page: page.pageOrder)
                             .id(page.id)
-                            .onAppear { scheduleProgress(page: page.pageOrder, count: images.count) }
+                            .background(GeometryReader { box in
+                                Color.clear.preference(key: PageFrames.self, value: [page.pageOrder: box.frame(in: .named("reading"))])
+                            })
                     }
                     if let next = reader.nextChapter {
                         Button { openChapter(next) } label: {
@@ -88,18 +128,22 @@ struct ReaderView: View {
                 }
                 .padding(.bottom, 12)
             }
-            .overlay(alignment: .top) {
-                if showControls {
-                    HStack { Text(series.title).lineLimit(1); Spacer(); Text("\(currentPage) / \(images.count)") }
-                        .font(.caption.bold()).padding(12).background(.ultraThinMaterial, in: Capsule()).padding(.top, 7)
-                }
+            .coordinateSpace(name: "reading")
+            .onPreferenceChange(PageFrames.self) { frames in
+                guard !restoring, let visible = frames.filter({ $0.value.maxY > 30 }).keys.min(),
+                      visible != currentPage else { return }
+                scheduleProgress(page: visible, count: images.count)
             }
             .onTapGesture { showControls.toggle() }
-            .task(id: reader.savedProgress?.lastPage) {
-                if let target = reader.savedProgress?.lastPage, target > 1,
-                   let image = images.first(where: { $0.pageOrder == target }) {
-                    try? await Task.sleep(nanoseconds: 350_000_000)
-                    proxy.scrollTo(image.id, anchor: .top)
+            .task(id: reader.chapter.id) {
+                let target = currentPage
+                restoring = true
+                defer { restoring = false }
+                if target > 1, let page = images.first(where: { $0.pageOrder == target }) {
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(page.id, anchor: .top)
+                    try? await Task.sleep(nanoseconds: 300_000_000)
                 }
             }
             .task(id: autoScroll) {
@@ -108,6 +152,7 @@ struct ReaderView: View {
                     let delay = UInt64(max(1.0, 8.0 - autoScrollSpeed) * 1_000_000_000)
                     try? await Task.sleep(nanoseconds: delay)
                     if Task.isCancelled { break }
+                    if showSettings || showComments || showChapters || currentPage == images.count { continue }
                     let next = min(images.count, max(currentPage + 1, 1))
                     if let target = images.first(where: { $0.pageOrder == next }) { withAnimation(.linear(duration: 0.4)) { proxy.scrollTo(target.id, anchor: .top) } }
                 }
@@ -130,10 +175,9 @@ struct ReaderView: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
                 .onAppear { scheduleProgress(page: currentPage, count: images.count) }
-            }
-            pageControls(reader)
+            }.onTapGesture { showControls.toggle() }
+            if showControls { pageControls(reader) }
         }
-        .onTapGesture { showControls.toggle() }
     }
 
     private func pageControls(_ reader: ReaderPayload) -> some View {
@@ -144,7 +188,7 @@ struct ReaderView: View {
             Text("\(min(currentPage, max(1, images.count))) / \(images.count)").font(.caption.monospacedDigit().bold())
             Spacer()
             Button { stepPage(1, reader: reader) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 42) }
-                .disabled(currentPage >= images.count && reader.nextChapter == nil)
+                .disabled(currentPage + (layout == "double" ? 2 : 1) > images.count && reader.nextChapter == nil)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(.ultraThinMaterial)
@@ -153,10 +197,10 @@ struct ReaderView: View {
     private func stepPage(_ delta: Int, reader: ReaderPayload) {
         let amount = layout == "double" ? 2 : 1
         let next = currentPage + delta * amount
+        if next < 1 && currentPage > 1 { scheduleProgress(page: 1, count: images.count); return }
         if next < 1 { openChapter(reader.prevChapter); return }
         if next > images.count { openChapter(reader.nextChapter); return }
-        currentPage = next
-        Task { await api.saveProgress(seriesId: series.id, chapterId: reader.chapter.id, page: next, pageCount: images.count) }
+        scheduleProgress(page: next, count: images.count)
     }
 
     private func openChapter(_ target: ChapterReference?) {
@@ -180,7 +224,8 @@ struct ReaderView: View {
             }
             let response = try await api.reader(seriesSlug: series.slug, chapterSlug: slug)
             data = response
-            currentPage = max(1, response.savedProgress?.lastPage ?? 1)
+            restoring = layout == "vertical"
+            scheduleProgress(page: min(images.count,max(1,response.savedProgress?.lastPage ?? 1)),count: images.count)
         } catch { self.error = error.localizedDescription }
         loading = false
     }
@@ -190,11 +235,13 @@ struct ReaderView: View {
         currentPage = page
         UserDefaults.standard.set(page, forKey: "mw-page-\(id)")
         UserDefaults.standard.set(count, forKey: "mw-count-\(id)")
-        saveTask?.cancel()
-        saveTask = Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            if !Task.isCancelled { await api.saveProgress(seriesId: series.id, chapterId: id, page: page, pageCount: count) }
-        }
+    }
+}
+
+private struct PageFrames: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
     }
 }
 

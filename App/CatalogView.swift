@@ -2,127 +2,105 @@ import SwiftUI
 
 struct CatalogView: View {
     @EnvironmentObject private var api: ManhweliaAPI
-    @State private var query = ""
     @State private var items: [SeriesCard] = []
-    @State private var page = 1
-    @State private var totalPages = 1
-    @State private var loading = false
-    @State private var error: String?
-    @State private var searchTask: Task<Void, Never>?
-    @State private var sort = "updated"
-    @State private var requestID = UUID()
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 13)]
-    private let sorts = [("updated", "Güncel"), ("popular", "Popüler"), ("newest", "Yeni"), ("alpha", "A–Z")]
+    @State private var genre = ""
+    @State private var status = ""
+    @State private var query = ""
+    @State private var order = "Güncel"
+    @State private var compact = false
+    @State private var loading = true
+    @State private var message: String?
+
+    private var results: [SeriesCard] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var list = items.filter { item in
+            (genre.isEmpty || item.topics.contains(genre)) &&
+            (status.isEmpty || item.status == status) &&
+            (term.isEmpty || item.title.range(of: term, options: [.caseInsensitive,.diacriticInsensitive], locale: Locale(identifier: "tr_TR")) != nil)
+        }
+        if order == "A–Z" { list.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending } }
+        if order == "Yeni" { list.sort { (Int($0.id) ?? 0) > (Int($1.id) ?? 0) } }
+        return list
+    }
 
     var body: some View {
+        let matches = results
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                header
-                searchBox
-                if loading && items.isEmpty {
-                    HStack(spacing: 14) { ArtworkSkeleton().frame(height: 210); ArtworkSkeleton().frame(height: 210) }
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("Keşfet").font(.system(size: 30,weight: .black,design: .rounded))
+                    Spacer()
+                    if let surprise = matches.randomElement() {
+                        NavigationLink(value: surprise) {
+                            Label("Şansımı dene", systemImage: "dice.fill").font(.caption.bold()).padding(11)
+                                .background(MWTheme.accent,in: Capsule())
+                        }.buttonStyle(.plain)
+                    }
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(sorts, id: \.0) { option in
-                            Button {
-                                sort = option.0
-                                searchTask?.cancel()
-                                searchTask = Task { await load(page: 1, append: false) }
-                            } label: {
-                                Text(option.1).font(.caption.bold()).padding(.horizontal, 15).padding(.vertical, 11)
-                                    .background(sort == option.0 ? MWTheme.purple : MWTheme.surface, in: Capsule())
-                                    .foregroundStyle(sort == option.0 ? Color.black : Color.white)
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
+                    TextField("Seri adı ara",text: $query).autocorrectionDisabled().submitLabel(.search)
+                    if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Aramayı temizle") }
+                }.padding(14).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                ScrollView(.horizontal,showsIndicators: false) {
+                    HStack {
+                        ForEach([""] + Set(items.flatMap(\.topics)).sorted(),id: \.self) { topic in
+                            Button { genre = topic } label: {
+                                Text(topic.isEmpty ? "Tümü" : topic).font(.subheadline.bold())
+                                    .padding(.horizontal,14).padding(.vertical,10)
+                                    .foregroundStyle(genre == topic ? MWTheme.background : Color.white)
+                                    .background(genre == topic ? MWTheme.mint : MWTheme.surface, in: Capsule())
                             }.buttonStyle(.plain)
                         }
                     }
                 }
-                if !loading && error == nil && items.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(MWTheme.purple)
-                        Text("Seri bulunamadı").font(.headline)
-                        Text("Başka bir arama deneyebilirsin.").font(.caption).foregroundStyle(MWTheme.muted)
-                    }.frame(maxWidth: .infinity).padding(30)
+                HStack {
+                    Text("\(matches.count) seri").font(.subheadline.bold()).foregroundStyle(MWTheme.muted)
+                    Spacer()
+                    Menu {
+                        Picker("Sıralama",selection: $order) {
+                            ForEach(["Güncel","Yeni","A–Z"],id: \.self) { Text($0) }
+                        }
+                        Picker("Yayın durumu",selection: $status) {
+                            Text("Tüm durumlar").tag("")
+                            ForEach(Set(items.compactMap(\.status)).sorted(),id: \.self) { Text($0) }
+                        }
+                    } label: {
+                        Label(status.isEmpty ? order : status, systemImage: "slider.horizontal.3").font(.footnote.bold())
+                    }
+                    Button { compact.toggle() } label: {
+                        Image(systemName: compact ? "square.grid.2x2" : "square.grid.3x3").frame(width: 40,height: 40)
+                    }.accessibilityLabel("Kapak boyutunu değiştir")
                 }
-                LazyVGrid(columns: columns, spacing: 18) {
-                    ForEach(items.indices, id: \.self) { index in
-                        let item = items[index]
-                        NavigationLink(value: item) { SeriesTile(item: item) }
-                            .buttonStyle(.plain)
-                            .task { if index >= items.count - 4 { await load(page: page + 1, append: true) } }
+                if loading && items.isEmpty {
+                    HStack { ArtworkSkeleton(); ArtworkSkeleton() }.frame(height: 218)
+                } else if let message {
+                    Text(message)
+                    Button("Tekrar dene") { Task { await load() } }
+                } else if matches.isEmpty {
+                    Text("Bu seçime uygun seri bulunamadı.").foregroundStyle(MWTheme.muted)
+                    Button("Filtreleri temizle") { genre = ""; status = ""; query = "" }
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 96 : 138),spacing: 12,alignment: .top)], spacing: 20) {
+                    ForEach(matches) { item in
+                        NavigationLink(value: item) { PosterTile(item: item) }.buttonStyle(.plain)
                     }
                 }
-                if loading { ProgressView().frame(maxWidth: .infinity).tint(MWTheme.purple).padding() }
-                if let error {
-                    VStack(spacing: 10) {
-                        Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(MWTheme.purple)
-                        Text(error).multilineTextAlignment(.center).foregroundStyle(MWTheme.muted)
-                        Button("Yeniden dene") { Task { await load(page: 1, append: false) } }.buttonStyle(.borderedProminent)
-                    }.frame(maxWidth: .infinity).padding(25)
-                }
-            }.padding(.horizontal, 18).padding(.top, 10)
+            }.padding(16)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
-        .toolbar(.hidden, for: .navigationBar)
-        .refreshable { await load(page: 1, append: false) }
-        .task { if items.isEmpty { await load(page: 1, append: false) } }
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { api.refreshCatalog(); await load() }
+        .task { if items.isEmpty { await load() } }
     }
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("MANHWELIA").font(.system(size: 12, weight: .black, design: .rounded)).tracking(3).foregroundStyle(MWTheme.purple)
-                Text("Hikâyeni keşfet").font(.system(size: 27, weight: .bold, design: .rounded))
-            }
-            Spacer()
-            Image(systemName: "book.pages.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 48, height: 48).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-        }
-    }
-
-    private var searchBox: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
-            TextField("Seri ara", text: $query).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
-                .onChange(of: query) { _ in
-                    searchTask?.cancel()
-                    searchTask = Task { try? await Task.sleep(nanoseconds: 350_000_000); if !Task.isCancelled { await load(page: 1, append: false) } }
-                }
-            if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(MWTheme.muted) } }
-        }.padding(14).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-    }
-
-    private func load(page requested: Int, append: Bool) async {
-        guard !append || (!loading && requested <= totalPages) else { return }
-        let current = UUID()
-        requestID = current
-        loading = true; error = nil
-        do {
-            let result = try await api.series(page: requested, query: query, sort: sort)
-            guard requestID == current else { return }
-            if append {
-                let existing = Set(items.map(\.id))
-                items += result.items.filter { !existing.contains($0.id) }
-            } else { items = result.items }
-            page = result.page; totalPages = result.totalPages
-        } catch { if requestID == current && !Task.isCancelled { self.error = error.localizedDescription } }
-        if requestID == current { loading = false }
-    }
-}
-
-private struct SeriesTile: View {
-    let item: SeriesCard
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ZStack(alignment: .bottomLeading) {
-                CoverView(path: item.coverUrl).frame(maxWidth: .infinity).frame(height: 206).clipped()
-                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
-                    .frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 16))
-                if let status = item.status { Text(status).font(.caption2.bold()).foregroundStyle(.white).padding(9) }
-            }
-            Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.white)
-            if let genre = item.genres?.first?.nameTr { Text(genre).font(.caption).foregroundStyle(MWTheme.muted) }
-        }.padding(9).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    private func load() async {
+        loading = true
+        message = nil
+        defer { loading = false }
+        do { items = try await api.discover() }
+        catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
 }

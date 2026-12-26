@@ -8,6 +8,7 @@ struct PagesSeries: Decodable {
     let banner: String?
     let status: String?
     let views: Int?
+    let lastTrNumber: Double?
     let lastTrDate: String?
     let genres: String?
 

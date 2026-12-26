@@ -11,7 +11,15 @@ struct SavedLibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Kütüphanem").font(.largeTitle.bold())
+                Text("Kütüphane").font(.system(size: 30,weight: .black,design: .rounded))
+                ZStack(alignment: .bottomLeading) {
+                    Color.clear.frame(height: 130).overlay { Image("HomeArtwork").resizable().scaledToFill() }.clipped()
+                    LinearGradient(colors: [.black.opacity(0.15),MWTheme.background.opacity(0.94)],startPoint: .top,endPoint: .bottom)
+                    HStack(spacing: 20) {
+                        Label("\(api.favoriteIDs.count) kayıt",systemImage: "bookmark.fill")
+                        Label("\(history.count) geçmiş",systemImage: "clock.fill")
+                    }.font(.subheadline.bold()).padding()
+                }.frame(height: 130).clipShape(RoundedRectangle(cornerRadius: 16))
                 Picker("Kütüphane", selection: $selection) {
                     Text("Kaydedilenler").tag(0)
                     Text("Okuma geçmişi").tag(1)
@@ -19,14 +27,11 @@ struct SavedLibraryView: View {
                 if selection == 0 {
                     if loading { ArtworkSkeleton().frame(height: 150) }
                     if let error { Text(error).font(.caption).foregroundStyle(MWTheme.muted); Button("Tekrar dene") { Task { await load() } } }
-                    if saved.isEmpty && !loading && error == nil { Text("Kaydettiğin seriler burada görünecek.").foregroundStyle(MWTheme.muted) }
+                    if saved.isEmpty && !loading && error == nil { NavigationLink { CatalogView() } label: { Label("İlk serini keşfet",systemImage: "safari.fill").frame(maxWidth: .infinity).padding() } }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 14)], spacing: 18) {
                         ForEach(saved) { item in
                             NavigationLink(value: item) {
-                                VStack(alignment: .leading, spacing: 7) {
-                                    CoverView(path: item.coverUrl)
-                                    Text(item.title).font(.subheadline.bold()).lineLimit(2)
-                                }
+                                PosterTile(item: item)
                             }.buttonStyle(.plain)
                         }
                     }
