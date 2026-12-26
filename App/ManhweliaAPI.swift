@@ -113,7 +113,10 @@ final class ManhweliaAPI: ObservableObject {
         return try await request(url)
     }
 
-    func home() async throws -> HomePayload { try await request("/api/series/home") }
+    func home() async throws -> HomePayload {
+        do { return try await request("/api/home") }
+        catch { return try await request("/api/series/home") }
+    }
 
     func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
         var parts = URLComponents(url: Self.origin.appending(path: "/api/community/comments"), resolvingAgainstBaseURL: false)!
