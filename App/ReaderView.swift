@@ -60,8 +60,8 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $showComments) { CommentsView(targetType: "chapter", targetId: data?.chapter.id ?? chapter.id) }
         .sheet(isPresented: $showSettings) {
-            ReaderSettingsView(layout: $layout, direction: $direction, autoScroll: $autoScroll,
-                               speed: $autoScrollSpeed, background: $bgChoice, gap: $pageGap, api: api)
+            ReaderSettingsView(api: api, layout: $layout, direction: $direction, autoScroll: $autoScroll,
+                               speed: $autoScrollSpeed, background: $bgChoice, gap: $pageGap)
                 .presentationDetents([.medium])
         }
         .task(id: activeSlug) { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) }

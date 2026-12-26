@@ -97,7 +97,7 @@ struct SeriesDetailView: View {
         do {
             try await api.setFavorite(seriesId: series.id, isFavorite: detail?.userState?.favorite?.isFavorite != true)
             detail = try await api.detail(slug: series.slug)
-        } catch { error = error.localizedDescription }
+        } catch { self.error = error.localizedDescription }
         ratingBusy = false
     }
 
@@ -106,7 +106,7 @@ struct SeriesDetailView: View {
         do {
             try await api.rate(seriesId: series.id, score: score)
             detail = try await api.detail(slug: series.slug)
-        } catch { error = error.localizedDescription }
+        } catch { self.error = error.localizedDescription }
         ratingBusy = false
     }
 }
