@@ -20,7 +20,9 @@ struct SeriesCard: Decodable, Identifiable, Hashable {
 struct Genre: Decodable, Hashable {
     let id: String
     let slug: String
-    let name: String
+    let nameEn: String?
+    let nameTr: String?
+    let color: String?
 }
 
 struct SeriesPage: Decodable {
@@ -37,12 +39,26 @@ struct HomePayload: Decodable {
     let latest: [SeriesCard]?
     let newSeries: [SeriesCard]?
     let editorsPicks: [SeriesCard]?
+    let announcements: [Announcement]?
+}
+
+struct Announcement: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let content: String
+    let type: String?
+    let linkUrl: String?
 }
 
 struct CommunityComment: Decodable, Identifiable {
     let id: String
     let body: String
     let isSpoiler: Bool?
+    let isDeleted: Bool?
+    let parentId: String?
+    let likesCount: Int?
+    let dislikesCount: Int?
+    let viewerReactions: [String]?
     let createdAt: String?
     let author: CommentAuthor
 }
@@ -96,6 +112,16 @@ struct ReaderPayload: Decodable {
     let chapter: ReaderChapter
     let images: [ChapterImage]
     let savedProgress: SavedProgress?
+    let prevChapter: ChapterReference?
+    let nextChapter: ChapterReference?
+    let allChapters: [ChapterReference]?
+}
+
+struct ChapterReference: Decodable, Identifiable {
+    let id: String
+    let chapterNumber: Double
+    let title: String
+    let slug: String
 }
 
 struct SavedProgress: Decodable {
@@ -116,9 +142,37 @@ struct ReaderChapter: Decodable {
 struct AuthUser: Decodable, Identifiable {
     let id: String
     let username: String?
+    let email: String?
     let displayName: String?
     let avatarUrl: String?
+    let bannerUrl: String?
     let role: String?
+    let bio: String?
+    let themeColor: String?
+    let readerSettings: ReaderPreferences?
+}
+
+struct ProfileEnvelope: Decodable {
+    let profile: EditableProfile
+}
+
+struct EditableProfile: Decodable {
+    let displayName: String?
+    let bio: String?
+    let themeColor: String?
+}
+
+struct ReaderPreferences: Codable {
+    let mode: String
+    let direction: String
+    let imageWidth: Int
+    let zoom: Int
+    let brightness: Int
+    let gap: Int
+    let bgColor: String
+    let autoScroll: Bool
+    let autoScrollSpeed: Int
+    let preloadCount: Int
 }
 
 struct AuthResponse: Decodable {
@@ -137,6 +191,29 @@ struct LoginResponse: Decodable {
     let csrfToken: String?
     let requiresTwoFactor: Bool?
 }
+
+struct ActionMessage: Decodable {
+    let ok: Bool?
+    let message: String?
+    let emailConfigured: Bool?
+}
+
+struct NotificationItem: Decodable, Identifiable {
+    let id: String
+    let type: String?
+    let title: String?
+    let body: String?
+    let linkUrl: String?
+    let isRead: Int?
+    let createdAt: String?
+}
+
+struct NotificationsPayload: Decodable {
+    let items: [NotificationItem]
+    let unreadCount: Int
+}
+
+struct SupportTicketResult: Decodable { let id: String }
 
 struct APIErrorEnvelope: Decodable {
     struct Detail: Decodable { let message: String? }
@@ -167,6 +244,13 @@ struct ReadingList: Decodable, Identifiable {
     let id: String
     let name: String?
     let itemsCount: Int?
+    let description: String?
+    let isPublic: Int?
+}
+
+struct ReadingListDetail: Decodable {
+    let list: ReadingList
+    let items: [SeriesCard]
 }
 
 struct ReadingHistoryItem: Decodable, Identifiable {

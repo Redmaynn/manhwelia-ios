@@ -18,6 +18,7 @@ struct HomeView: View {
                 if loading { ProgressView().tint(MWTheme.purple).frame(maxWidth: .infinity).padding(40) }
                 if let error { Text(error).foregroundStyle(.orange) }
                 if let data {
+                    if let announcement = data.announcements?.first { announcementBanner(announcement) }
                     if let featured = data.featured?.first { featuredBanner(featured) }
                     shelf("Trend", items: data.trending ?? [])
                     shelf("Son güncellenenler", items: data.latest ?? [])
@@ -31,6 +32,15 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
         .task { if data == nil { await load() } }
+    }
+
+    private func announcementBanner(_ item: Announcement) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label("DUYURU", systemImage: "megaphone.fill").font(.system(size: 10, weight: .black)).tracking(1.5).foregroundStyle(MWTheme.purple)
+            Text(item.title).font(.subheadline.bold())
+            Text(item.content).font(.caption).foregroundStyle(MWTheme.muted).lineLimit(3)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 16)).padding(.horizontal, 17)
     }
 
     private func featuredBanner(_ item: SeriesCard) -> some View {

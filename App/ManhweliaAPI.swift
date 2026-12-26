@@ -72,6 +72,25 @@ final class ManhweliaAPI: ObservableObject {
         return user != nil
     }
 
+    func register(username: String, email: String, password: String, turnstileToken: String?) async throws {
+        var body: [String: Any] = ["username": username, "email": email, "password": password, "language": "tr"]
+        if let turnstileToken, !turnstileToken.isEmpty { body["turnstileToken"] = turnstileToken }
+        let response: LoginResponse = try await request("/api/auth/register", method: "POST", body: body)
+        csrfToken = response.csrfToken
+        user = response.user
+        await loadSession()
+    }
+
+    func forgotPassword(email: String, turnstileToken: String?) async throws -> ActionMessage {
+        var body: [String: Any] = ["email": email]
+        if let turnstileToken, !turnstileToken.isEmpty { body["turnstileToken"] = turnstileToken }
+        return try await request("/api/auth/forgot-password", method: "POST", body: body)
+    }
+
+    func resetPassword(token: String, password: String) async throws {
+        let _: EmptyResponse = try await request("/api/auth/reset-password", method: "POST", body: ["token": token, "password": password])
+    }
+
     func logout() async {
         do { let _: EmptyResponse = try await request("/api/auth/logout", method: "POST", body: [:]) } catch { }
         HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains("manhwelia.com") }.forEach {
@@ -96,18 +115,51 @@ final class ManhweliaAPI: ObservableObject {
 
     func home() async throws -> HomePayload { try await request("/api/series/home") }
 
-    func comments(targetType: String, targetId: String) async throws -> [CommunityComment] {
+    func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
         var parts = URLComponents(url: Self.origin.appending(path: "/api/community/comments"), resolvingAgainstBaseURL: false)!
-        parts.queryItems = [URLQueryItem(name: "targetType", value: targetType), URLQueryItem(name: "targetId", value: targetId)]
+        parts.queryItems = [URLQueryItem(name: "targetType", value: targetType), URLQueryItem(name: "targetId", value: targetId), URLQueryItem(name: "sort", value: sort)]
         guard let url = parts.url else { throw ManhweliaError.invalidURL }
         let result: CommentResponse = try await request(url)
         return result.comments
     }
 
-    func postComment(targetType: String, targetId: String, body: String, isSpoiler: Bool) async throws {
-        let _: EmptyResponse = try await request("/api/community/comments", method: "POST", body: [
-            "targetType": targetType, "targetId": targetId, "body": body, "isSpoiler": isSpoiler,
+    func reactToComment(id: String, reaction: String) async throws {
+        let _: EmptyResponse = try await request("/api/community/comments/\(id)/react", method: "POST", body: ["reaction": reaction])
+    }
+
+    func updateProfile(displayName: String, bio: String, themeColor: String) async throws {
+        let _: EmptyResponse = try await request("/api/users/me/profile", method: "PATCH", body: [
+            "displayName": displayName, "bio": bio, "themeColor": themeColor,
         ])
+        await loadSession()
+    }
+
+    func editableProfile(username: String) async throws -> EditableProfile {
+        let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
+        let response: ProfileEnvelope = try await request("/api/users/\(encoded)")
+        return response.profile
+    }
+
+    func notifications() async throws -> NotificationsPayload { try await request("/api/users/notifications") }
+
+    func markNotificationRead(id: String) async throws {
+        let _: EmptyResponse = try await request("/api/users/notifications/\(id)/read", method: "POST", body: [:])
+    }
+
+    func markAllNotificationsRead() async throws {
+        let _: EmptyResponse = try await request("/api/users/notifications/read-all", method: "POST", body: [:])
+    }
+
+    func submitSupport(email: String, category: String, subject: String, message: String, turnstileToken: String?) async throws {
+        var body: [String: Any] = ["email": email, "category": category, "subject": subject, "message": message]
+        if let turnstileToken, !turnstileToken.isEmpty { body["turnstileToken"] = turnstileToken }
+        let _: SupportTicketResult = try await request("/api/support/tickets", method: "POST", body: body)
+    }
+
+    func postComment(targetType: String, targetId: String, parentId: String?, body: String, isSpoiler: Bool) async throws {
+        var payload: [String: Any] = ["targetType": targetType, "targetId": targetId, "body": body, "isSpoiler": isSpoiler]
+        if let parentId { payload["parentId"] = parentId }
+        let _: EmptyResponse = try await request("/api/community/comments", method: "POST", body: payload)
     }
 
     func detail(slug: String) async throws -> SeriesDetail {
@@ -122,6 +174,22 @@ final class ManhweliaAPI: ObservableObject {
 
     func library() async throws -> LibraryPayload { try await request("/api/library") }
 
+    func readingList(id: String) async throws -> ReadingListDetail { try await request("/api/library/lists/\(id)") }
+
+    func createReadingList(name: String, description: String, isPublic: Bool) async throws {
+        let _: EmptyResponse = try await request("/api/library/lists", method: "POST", body: [
+            "name": name, "description": description, "isPublic": isPublic,
+        ])
+    }
+
+    func deleteReadingList(id: String) async throws {
+        let _: EmptyResponse = try await request("/api/library/lists/\(id)", method: "DELETE")
+    }
+
+    func addSeriesToList(listId: String, seriesId: String) async throws {
+        let _: EmptyResponse = try await request("/api/library/lists/\(listId)/items", method: "POST", body: ["seriesId": seriesId])
+    }
+
     func setFavorite(seriesId: String, isFavorite: Bool) async throws {
         let _: EmptyResponse = try await request("/api/library/favorites", method: "POST", body: [
             "seriesId": seriesId, "status": "reading", "isFavorite": isFavorite,
@@ -130,6 +198,15 @@ final class ManhweliaAPI: ObservableObject {
 
     func rate(seriesId: String, score: Int) async throws {
         let _: EmptyResponse = try await request("/api/series/\(seriesId)/rate", method: "POST", body: ["score": score])
+    }
+
+    func saveReaderSettings(_ settings: ReaderPreferences) async throws {
+        let _: EmptyResponse = try await request("/api/users/me/reader-settings", method: "PUT", body: [
+            "mode": settings.mode, "direction": settings.direction, "imageWidth": settings.imageWidth,
+            "zoom": settings.zoom, "brightness": settings.brightness, "gap": settings.gap,
+            "bgColor": settings.bgColor, "autoScroll": settings.autoScroll,
+            "autoScrollSpeed": settings.autoScrollSpeed, "preloadCount": settings.preloadCount,
+        ])
     }
 
     func saveProgress(seriesId: String, chapterId: String, page: Int, pageCount: Int) async {

@@ -9,6 +9,7 @@ struct SeriesDetailView: View {
     @State private var ascending = false
     @State private var ratingBusy = false
     @State private var showComments = false
+    @State private var showLists = false
     private var chapters: [Chapter] { (detail?.chapters ?? []).sorted { ascending ? $0.chapterNumber < $1.chapterNumber : $0.chapterNumber > $1.chapterNumber } }
 
     var body: some View {
@@ -32,10 +33,12 @@ struct SeriesDetailView: View {
                                       systemImage: detail?.userState?.favorite?.isFavorite == true ? "heart.fill" : "heart")
                             }.buttonStyle(.borderedProminent).tint(MWTheme.purple)
                             Menu("Puan ver") {
-                                ForEach(1...10, id: \.self) { score in
-                                    Button("\(score) / 10") { Task { await rate(score) } }
+                                ForEach(1...5, id: \.self) { score in
+                                    Button("\(score) / 5 yıldız") { Task { await rate(score) } }
                                 }
                             }.buttonStyle(.bordered)
+                            Button { showLists = true } label: { Image(systemName: "list.bullet.rectangle") }
+                                .buttonStyle(.bordered).tint(MWTheme.purple).accessibilityLabel("Okuma listesine ekle")
                         }.disabled(ratingBusy)
                     }
                     Button { showComments = true } label: { Label("Seri yorumları", systemImage: "text.bubble") }
@@ -66,6 +69,7 @@ struct SeriesDetailView: View {
         .background(MWTheme.background.ignoresSafeArea())
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .sheet(isPresented: $showComments) { CommentsView(targetType: "series", targetId: series.id) }
+        .sheet(isPresented: $showLists) { AddToListView(series: series) }
         .task { await load() }
     }
 
@@ -104,5 +108,46 @@ struct SeriesDetailView: View {
             detail = try await api.detail(slug: series.slug)
         } catch { error = error.localizedDescription }
         ratingBusy = false
+    }
+}
+
+private struct AddToListView: View {
+    @Environment(\.dismiss) private var dismiss
+    let series: SeriesCard
+    @State private var lists: [ReadingList] = []
+    @State private var error: String?
+    @State private var busyId: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(lists) { list in
+                    Button {
+                        Task {
+                            busyId = list.id; error = nil
+                            do { try await ManhweliaAPI.shared.addSeriesToList(listId: list.id, seriesId: series.id); dismiss() }
+                            catch { self.error = error.localizedDescription }
+                            busyId = nil
+                        }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading) { Text(list.name ?? "Okuma listesi").font(.subheadline.bold()); Text("\(list.itemsCount ?? 0) seri").font(.caption).foregroundStyle(MWTheme.muted) }
+                            Spacer(); if busyId == list.id { ProgressView() } else { Image(systemName: "plus.circle.fill").foregroundStyle(MWTheme.purple) }
+                        }
+                    }.foregroundStyle(.primary).disabled(busyId != nil)
+                }
+                if let error { Text(error).foregroundStyle(.orange) }
+                if lists.isEmpty { Text("Önce Kütüphane sekmesinden bir liste oluştur.").foregroundStyle(.secondary) }
+            }
+            .scrollContentBackground(.hidden).background(MWTheme.background)
+            .navigationTitle("Listeye ekle")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { dismiss() }.tint(MWTheme.purple) } }
+            .task {
+                do {
+                    let library = try await ManhweliaAPI.shared.library()
+                    lists = library.lists ?? []
+                } catch { self.error = error.localizedDescription }
+            }
+        }.preferredColorScheme(.dark)
     }
 }
