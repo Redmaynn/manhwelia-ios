@@ -1,0 +1,25 @@
+name: Manhwelia
+options:
+  bundleIdPrefix: com.manhwelia
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: Manhwelia
+    INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+    INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.books
+targets:
+  Manhwelia:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.manhwelia.reader
+        PRODUCT_NAME: Manhwelia
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_ALLOWED: NO

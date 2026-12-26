@@ -1,4 +1,4 @@
-name: Build unsigned iOS IPA
+name: Build unsigned native iOS IPA
 
 on:
   workflow_dispatch:
@@ -10,42 +10,25 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-15
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install JavaScript dependencies
-        run: npm ci
-
-      - name: Add iOS project
-        run: npx cap add ios
-
-      - name: Build unsigned iOS app
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate native Xcode project
+        run: xcodegen generate
+      - name: Build SwiftUI app
         run: >-
-          xcodebuild -project ios/App/App.xcodeproj
-          -scheme App
-          -configuration Release
-          -sdk iphoneos
-          -derivedDataPath build
-          CODE_SIGNING_ALLOWED=NO
-          build
-
+          xcodebuild -project Manhwelia.xcodeproj -scheme Manhwelia
+          -configuration Release -sdk iphoneos -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO build
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/App.app Payload/Manhwelia.app
+          cp -R build/Build/Products/Release-iphoneos/Manhwelia.app Payload/Manhwelia.app
           ditto -c -k --sequesterRsrc --keepParent Payload Manhwelia-unsigned.ipa
-
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: manhwelia-unsigned-ipa
+          name: manhwelia-unsigned-native-ipa
           path: Manhwelia-unsigned.ipa
           if-no-files-found: error

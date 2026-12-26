@@ -1,5 +1,7 @@
 node_modules/
-ios/
 build/
 Payload/
 *.ipa
+Manhwelia.xcodeproj/
+*.xcuserstate
+.DS_Store
