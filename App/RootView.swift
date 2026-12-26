@@ -10,6 +10,8 @@ enum MWTheme {
 struct RootView: View {
     var body: some View {
         TabView {
+            NavigationStack { HomeView() }
+                .tabItem { Label("Ana sayfa", systemImage: "house.fill") }
             NavigationStack { CatalogView() }
                 .tabItem { Label("Keşfet", systemImage: "sparkles.magnifyingglass") }
             NavigationStack { LibraryView() }

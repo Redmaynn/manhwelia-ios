@@ -94,6 +94,22 @@ final class ManhweliaAPI: ObservableObject {
         return try await request(url)
     }
 
+    func home() async throws -> HomePayload { try await request("/api/series/home") }
+
+    func comments(targetType: String, targetId: String) async throws -> [CommunityComment] {
+        var parts = URLComponents(url: Self.origin.appending(path: "/api/community/comments"), resolvingAgainstBaseURL: false)!
+        parts.queryItems = [URLQueryItem(name: "targetType", value: targetType), URLQueryItem(name: "targetId", value: targetId)]
+        guard let url = parts.url else { throw ManhweliaError.invalidURL }
+        let result: CommentResponse = try await request(url)
+        return result.comments
+    }
+
+    func postComment(targetType: String, targetId: String, body: String, isSpoiler: Bool) async throws {
+        let _: EmptyResponse = try await request("/api/community/comments", method: "POST", body: [
+            "targetType": targetType, "targetId": targetId, "body": body, "isSpoiler": isSpoiler,
+        ])
+    }
+
     func detail(slug: String) async throws -> SeriesDetail {
         try await request("/api/series/\(slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug)")
     }
@@ -154,3 +170,5 @@ final class ManhweliaAPI: ObservableObject {
         catch { throw ManhweliaError.server("Sunucu yanıtı uygulama biçimiyle uyuşmuyor.") }
     }
 }
+
+private struct CommentResponse: Decodable { let comments: [CommunityComment] }

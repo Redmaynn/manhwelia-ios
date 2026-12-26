@@ -8,6 +8,7 @@ struct SeriesDetailView: View {
     @State private var error: String?
     @State private var ascending = false
     @State private var ratingBusy = false
+    @State private var showComments = false
     private var chapters: [Chapter] { (detail?.chapters ?? []).sorted { ascending ? $0.chapterNumber < $1.chapterNumber : $0.chapterNumber > $1.chapterNumber } }
 
     var body: some View {
@@ -37,6 +38,8 @@ struct SeriesDetailView: View {
                             }.buttonStyle(.bordered)
                         }.disabled(ratingBusy)
                     }
+                    Button { showComments = true } label: { Label("Seri yorumları", systemImage: "text.bubble") }
+                        .buttonStyle(.bordered).tint(MWTheme.purple)
                 }
                 HStack {
                     Text("Bölümler").font(.title3.bold()); Spacer()
@@ -62,6 +65,7 @@ struct SeriesDetailView: View {
         }
         .background(MWTheme.background.ignoresSafeArea())
         .toolbarBackground(MWTheme.background, for: .navigationBar)
+        .sheet(isPresented: $showComments) { CommentsView(targetType: "series", targetId: series.id) }
         .task { await load() }
     }
 

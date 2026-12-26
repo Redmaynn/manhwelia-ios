@@ -8,6 +8,7 @@ struct ReaderView: View {
     @State private var loading = true
     @State private var error: String?
     @State private var showControls = true
+    @State private var showComments = false
     @State private var saveTask: Task<Void, Never>?
 
     var body: some View {
@@ -54,6 +55,12 @@ struct ReaderView: View {
         .toolbar(showControls ? .visible : .hidden, for: .navigationBar)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .navigationTitle(chapter.label).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showComments = true } label: { Image(systemName: "text.bubble") }.tint(MWTheme.purple)
+            }
+        }
+        .sheet(isPresented: $showComments) { CommentsView(targetType: "chapter", targetId: chapter.id) }
         .task { await load() }
     }
 

@@ -30,6 +30,29 @@ struct SeriesPage: Decodable {
     let totalPages: Int
 }
 
+struct HomePayload: Decodable {
+    let featured: [SeriesCard]?
+    let trending: [SeriesCard]?
+    let popular: [SeriesCard]?
+    let latest: [SeriesCard]?
+    let newSeries: [SeriesCard]?
+    let editorsPicks: [SeriesCard]?
+}
+
+struct CommunityComment: Decodable, Identifiable {
+    let id: String
+    let body: String
+    let isSpoiler: Bool?
+    let createdAt: String?
+    let author: CommentAuthor
+}
+
+struct CommentAuthor: Decodable {
+    let username: String?
+    let displayName: String?
+    let avatarUrl: String?
+}
+
 struct Chapter: Decodable, Identifiable, Hashable {
     let id: String
     let seriesId: String
