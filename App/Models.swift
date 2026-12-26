@@ -14,7 +14,7 @@ struct SeriesCard: Decodable, Identifiable, Hashable {
     let totalChapters: Int?
     let genres: [Genre]?
 
-    var displayRating: String { String(format: "%.1f", ratingAvg ?? 0) }
+    var displayRating: String { ratingAvg.map { String(format: "%.1f", $0) } ?? "—" }
 }
 
 struct Genre: Decodable, Hashable {
@@ -253,7 +253,7 @@ struct ReadingListDetail: Decodable {
     let items: [SeriesCard]
 }
 
-struct ReadingHistoryItem: Decodable, Identifiable {
+struct ReadingHistoryItem: Codable, Identifiable {
     let id: String
     let seriesId: String
     let seriesSlug: String

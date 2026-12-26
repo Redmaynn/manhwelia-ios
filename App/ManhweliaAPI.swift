@@ -101,21 +101,24 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func series(page: Int = 1, query: String = "", sort: String = "updated") async throws -> SeriesPage {
-        var parts = URLComponents(url: Self.origin.appending(path: "/api/series"), resolvingAgainstBaseURL: false)!
-        parts.queryItems = [
-            URLQueryItem(name: "sort", value: sort),
-            URLQueryItem(name: "page", value: String(page)),
-            URLQueryItem(name: "limit", value: "24"),
-        ]
+        let rows: [PagesSeries] = try await request("/api/series?home=1")
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !term.isEmpty { parts.queryItems?.append(URLQueryItem(name: "q", value: term)) }
-        guard let url = parts.url else { throw ManhweliaError.invalidURL }
-        return try await request(url)
+        var filtered = rows.filter { term.isEmpty || $0.title.localizedCaseInsensitiveContains(term) }
+        switch sort {
+        case "popular": filtered.sort { ($0.views ?? 0) > ($1.views ?? 0) }
+        case "alpha": filtered.sort { $0.title.localizedCompare($1.title) == .orderedAscending }
+        case "newest": filtered.sort { $0.id > $1.id }
+        default: filtered.sort { ($0.lastTrDate ?? "") > ($1.lastTrDate ?? "") }
+        }
+        let start = min(filtered.count, max(0, page - 1) * 24)
+        return SeriesPage(items: filtered.dropFirst(start).prefix(24).map(\.card), total: filtered.count, page: page, totalPages: max(1, (filtered.count + 23) / 24))
     }
 
     func home() async throws -> HomePayload {
-        do { return try await request("/api/home") }
-        catch { return try await request("/api/series/home") }
+        let rows: [PagesSeries] = try await request("/api/series?home=1")
+        let popular = rows.sorted { ($0.views ?? 0) > ($1.views ?? 0) }.map(\.card)
+        let latest = rows.sorted { ($0.lastTrDate ?? "") > ($1.lastTrDate ?? "") }.map(\.card)
+        return HomePayload(featured: Array(popular.prefix(5)), trending: nil, popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: nil, announcements: nil)
     }
 
     func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
@@ -166,13 +169,33 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func detail(slug: String) async throws -> SeriesDetail {
-        try await request("/api/series/\(slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug)")
+        guard let id = Int(slug), id > 0 else { throw ManhweliaError.invalidURL }
+        let rows: [PagesSeries] = try await request("/api/series")
+        guard let series = rows.first(where: { $0.id == id }) else { throw ManhweliaError.server("Seri bulunamadı.") }
+        let chapters: [PagesChapter] = try await request("/api/series/\(id)/chapters")
+        return SeriesDetail(series: series.card, chapters: chapters.map { $0.chapter(seriesID: slug) }, userState: nil)
     }
 
     func reader(seriesSlug: String, chapterSlug: String) async throws -> ReaderPayload {
-        let series = seriesSlug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? seriesSlug
-        let chapter = chapterSlug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? chapterSlug
-        return try await request("/api/series/\(series)/chapters/\(chapter)")
+        guard let id = Int(chapterSlug), id > 0 else { throw ManhweliaError.invalidURL }
+        let result: PagesReader = try await request("/api/reader/\(id)")
+        let info = result.chapter
+        let series = SeriesCard(id: String(info.seriesId), slug: String(info.seriesId), title: info.seriesTitle, description: nil, type: nil, status: nil, coverUrl: PagesSeries.image(info.seriesCover), bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
+        let chapter = ReaderChapter(id: String(info.id), seriesId: String(info.seriesId), chapterNumber: info.chapterNumber, title: info.title ?? "", slug: String(info.id), pageCount: result.pages.count)
+        let images = result.pages.map { ChapterImage(id: String($0.id), pageOrder: $0.number, url: $0.url, width: nil, height: nil) }
+        let local = UserDefaults.standard.integer(forKey: "mw-page-\(id)")
+        let recent = ReadingHistoryItem(id: String(info.id), seriesId: series.id, seriesSlug: series.slug, seriesTitle: series.title, coverUrl: series.coverUrl, chapterId: chapter.id, chapterNumber: chapter.chapterNumber, chapterSlug: chapter.slug, chapterTitle: chapter.title)
+        var history = localHistory().filter { $0.seriesId != series.id }
+        history.insert(recent, at: 0)
+        if let encoded = try? JSONEncoder().encode(Array(history.prefix(30))) {
+            UserDefaults.standard.set(encoded, forKey: "mw-local-history")
+        }
+        return ReaderPayload(series: series, chapter: chapter, images: images, savedProgress: local > 0 ? SavedProgress(lastPage: local, scrollPercent: nil, isCompleted: nil) : nil, prevChapter: result.previous?.reference, nextChapter: result.next?.reference, allChapters: result.chapters.map(\.reference))
+    }
+
+    func localHistory() -> [ReadingHistoryItem] {
+        guard let data = UserDefaults.standard.data(forKey: "mw-local-history") else { return [] }
+        return (try? JSONDecoder().decode([ReadingHistoryItem].self, from: data)) ?? []
     }
 
     func library() async throws -> LibraryPayload { try await request("/api/library") }
@@ -213,14 +236,7 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func saveProgress(seriesId: String, chapterId: String, page: Int, pageCount: Int) async {
-        guard user != nil else { return }
-        do {
-            let _: EmptyResponse = try await request("/api/library/progress", method: "POST", body: [
-                "seriesId": seriesId, "chapterId": chapterId, "lastPage": page,
-                "scrollPercent": pageCount > 0 ? min(100, Int(Double(page) / Double(pageCount) * 100)) : 0,
-                "isCompleted": page >= pageCount,
-            ])
-        } catch { }
+        UserDefaults.standard.set(page, forKey: "mw-page-\(chapterId)")
     }
 
     private func request<T: Decodable>(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> T {

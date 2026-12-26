@@ -12,7 +12,7 @@ struct CatalogView: View {
     @State private var sort = "updated"
     @State private var requestID = UUID()
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 13)]
-    private let sorts = [("updated", "Güncel"), ("popular", "Popüler"), ("rating", "En yüksek puan"), ("newest", "Yeni"), ("alpha", "A–Z")]
+    private let sorts = [("updated", "Güncel"), ("popular", "Popüler"), ("newest", "Yeni"), ("alpha", "A–Z")]
 
     var body: some View {
         ScrollView {

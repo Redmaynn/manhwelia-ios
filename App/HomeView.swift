@@ -19,7 +19,17 @@ struct HomeView: View {
                     }; Spacer(); Image(systemName: "sparkles").font(.title2).foregroundStyle(MWTheme.purple)
                         .frame(width: 46, height: 46).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
                 }.padding(.horizontal, 18).padding(.top, 10)
-                if loading { ProgressView().tint(MWTheme.purple).frame(maxWidth: .infinity).padding(40) }
+                if data == nil {
+                    ZStack(alignment: .bottomLeading) {
+                        Image("HomeArtwork").resizable().scaledToFill()
+                        LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text("Manhwelia").font(.largeTitle.weight(.heavy))
+                            Text("Manhwa dünyanı keşfet").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                        }.padding(20)
+                    }.frame(height: 210).clipped().clipShape(RoundedRectangle(cornerRadius: 22)).padding(.horizontal, 18)
+                }
+                if loading { ProgressView().tint(MWTheme.purple).frame(maxWidth: .infinity).padding(12) }
                 if !history.isEmpty { resumeShelf }
                 if let error, data == nil, catalogFallback.isEmpty { errorCard(error) }
                 if !catalogFallback.isEmpty {
@@ -81,11 +91,12 @@ struct HomeView: View {
     }
 
     private func loadHistory() async {
-        guard let userID = api.user?.id else { history = []; return }
+        history = api.localHistory()
+        guard let userID = api.user?.id else { return }
         do {
             let result = try await api.library()
             if api.user?.id == userID { history = result.history }
-        } catch { if api.user?.id != userID { history = [] } }
+        } catch { }
     }
 
     private func announcementBanner(_ item: Announcement) -> some View {

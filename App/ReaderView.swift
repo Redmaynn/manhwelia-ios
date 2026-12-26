@@ -178,7 +178,7 @@ struct ReaderView: View {
     }
 
     private func scheduleProgress(page: Int, count: Int) {
-        guard api.user != nil, let id = data?.chapter.id else { return }
+        guard let id = data?.chapter.id else { return }
         currentPage = page
         saveTask?.cancel()
         saveTask = Task {

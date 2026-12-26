@@ -13,7 +13,7 @@ struct RootView: View {
             NavigationStack { HomeView() }
                 .tabItem { Label("Ana sayfa", systemImage: "house.fill") }
             NavigationStack { CatalogView() }
-                .tabItem { Label("Keşfet", systemImage: "sparkles.magnifyingglass") }
+                .tabItem { Label("Keşfet", systemImage: "magnifyingglass") }
             NavigationStack { LibraryView() }
                 .tabItem { Label("Kütüphane", systemImage: "books.vertical") }
             NavigationStack { AccountView() }
