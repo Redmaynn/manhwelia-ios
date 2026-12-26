@@ -1,10 +1,11 @@
 import SwiftUI
 
 enum MWTheme {
-    static let background = Color(red: 0.055, green: 0.035, blue: 0.09)
-    static let surface = Color(red: 0.105, green: 0.065, blue: 0.16)
-    static let purple = Color(red: 0.72, green: 0.39, blue: 1.0)
-    static let muted = Color(red: 0.68, green: 0.64, blue: 0.75)
+    static let background = Color(red: 0.075, green: 0.09, blue: 0.15)
+    static let surface = Color(red: 0.15, green: 0.16, blue: 0.23)
+    static let purple = Color(red: 0.78, green: 0.64, blue: 1.0)
+    static let muted = Color(red: 0.72, green: 0.75, blue: 0.84)
+    static let backdrop = LinearGradient(colors: [Color(red: 0.20, green: 0.16, blue: 0.31), background, background], startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 struct RootView: View {
@@ -14,13 +15,14 @@ struct RootView: View {
                 .tabItem { Label("Ana sayfa", systemImage: "house.fill") }
             NavigationStack { CatalogView() }
                 .tabItem { Label("Keşfet", systemImage: "magnifyingglass") }
-            NavigationStack { LibraryView() }
+            NavigationStack { SavedLibraryView() }
                 .tabItem { Label("Kütüphane", systemImage: "books.vertical") }
             NavigationStack { AccountView() }
                 .tabItem { Label("Hesap", systemImage: "person.crop.circle") }
         }
         .tint(MWTheme.purple)
         .toolbarBackground(MWTheme.surface, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
         .background(MWTheme.background)
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ReaderView: View {
     @EnvironmentObject private var api: ManhweliaAPI
@@ -43,6 +44,8 @@ struct ReaderView: View {
             }
         }
         .toolbar(showControls ? .visible : .hidden, for: .navigationBar)
+        .toolbar(showControls ? .visible : .hidden, for: .tabBar)
+        .statusBarHidden(!showControls)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .navigationTitle(data.map { "Bölüm \($0.chapter.chapterNumber.formatted())" } ?? chapter.label)
         .navigationBarTitleDisplayMode(.inline)
@@ -77,12 +80,17 @@ struct ReaderView: View {
                             .id(page.id)
                             .onAppear { scheduleProgress(page: page.pageOrder, count: images.count) }
                     }
+                    if let next = reader.nextChapter {
+                        Button { openChapter(next) } label: {
+                            Label("Sonraki bölüm", systemImage: "arrow.right").font(.headline).frame(maxWidth: .infinity).padding()
+                        }.buttonStyle(.borderedProminent).tint(MWTheme.purple).padding(20)
+                    }
                 }
                 .padding(.bottom, 12)
             }
             .overlay(alignment: .top) {
                 if showControls {
-                    HStack { Text(series.title).lineLimit(1); Spacer(); Text("\(images.count) sayfa") }
+                    HStack { Text(series.title).lineLimit(1); Spacer(); Text("\(currentPage) / \(images.count)") }
                         .font(.caption.bold()).padding(12).background(.ultraThinMaterial, in: Capsule()).padding(.top, 7)
                 }
             }
@@ -180,6 +188,8 @@ struct ReaderView: View {
     private func scheduleProgress(page: Int, count: Int) {
         guard let id = data?.chapter.id else { return }
         currentPage = page
+        UserDefaults.standard.set(page, forKey: "mw-page-\(id)")
+        UserDefaults.standard.set(count, forKey: "mw-count-\(id)")
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -191,13 +201,26 @@ struct ReaderView: View {
 private struct ReaderImage: View {
     let url: URL?
     let page: Int
+    @State private var image: UIImage?
+    @State private var failed = false
+    @State private var retry = 0
     var body: some View {
-        AsyncImage(url: url) { phase in
-            if case .success(let image) = phase { image.resizable().scaledToFit() }
-            else if case .failure = phase {
-                VStack(spacing: 8) { Image(systemName: "arrow.clockwise"); Text("Sayfa \(page) yüklenemedi") }
-                    .foregroundStyle(MWTheme.muted).frame(maxWidth: .infinity).frame(minHeight: 240)
-            } else { ProgressView().tint(MWTheme.purple).frame(maxWidth: .infinity).frame(minHeight: 240) }
+        Group {
+            if let image { Image(uiImage: image).resizable().scaledToFit() }
+            else if failed || url == nil {
+                Button { retry += 1 } label: {
+                    Label("Sayfa \(page) · Yeniden dene", systemImage: "arrow.clockwise")
+                }.foregroundStyle(MWTheme.muted).frame(maxWidth: .infinity).frame(minHeight: 240)
+            } else { ArtworkSkeleton().frame(height: 300) }
+        }
+        .task(id: "\(url?.absoluteString ?? "")-\(retry)") {
+            image = nil
+            failed = false
+            guard let url else { return }
+            do {
+                let result = try await ArtworkCache.shared.image(from: url)
+                if !Task.isCancelled { image = result }
+            } catch { if !Task.isCancelled { failed = true } }
         }
     }
 }

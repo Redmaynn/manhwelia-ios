@@ -22,9 +22,20 @@ final class ManhweliaAPI: ObservableObject {
     @Published private(set) var csrfToken: String?
     @Published private(set) var authChecked = false
     @Published private(set) var authCapabilities: AuthCapabilities?
+    @Published private(set) var favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: "mw-favorites") ?? [])
 
     private let session: URLSession
     private let decoder = JSONDecoder()
+    private var catalog: [PagesSeries] = []
+    private var catalogDate = Date.distantPast
+
+    private func catalogRows() async throws -> [PagesSeries] {
+        if !catalog.isEmpty && Date().timeIntervalSince(catalogDate) < 60 { return catalog }
+        let rows: [PagesSeries] = try await request("/api/series?home=1")
+        catalog = rows
+        catalogDate = Date()
+        return rows
+    }
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -101,7 +112,7 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func series(page: Int = 1, query: String = "", sort: String = "updated") async throws -> SeriesPage {
-        let rows: [PagesSeries] = try await request("/api/series?home=1")
+        let rows = try await catalogRows()
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var filtered = rows.filter { term.isEmpty || $0.title.localizedCaseInsensitiveContains(term) }
         switch sort {
@@ -115,35 +126,35 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func home() async throws -> HomePayload {
-        let rows: [PagesSeries] = try await request("/api/series?home=1")
+        let rows = try await catalogRows()
         let popular = rows.sorted { ($0.views ?? 0) > ($1.views ?? 0) }.map(\.card)
         let latest = rows.sorted { ($0.lastTrDate ?? "") > ($1.lastTrDate ?? "") }.map(\.card)
         return HomePayload(featured: Array(popular.prefix(5)), trending: nil, popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: nil, announcements: nil)
     }
 
     func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
-        var parts = URLComponents(url: Self.origin.appending(path: "/api/community/comments"), resolvingAgainstBaseURL: false)!
-        parts.queryItems = [URLQueryItem(name: "targetType", value: targetType), URLQueryItem(name: "targetId", value: targetId), URLQueryItem(name: "sort", value: sort)]
-        guard let url = parts.url else { throw ManhweliaError.invalidURL }
-        let result: CommentResponse = try await request(url)
-        return result.comments
+        guard let id = Int(targetId), id > 0 else { throw ManhweliaError.invalidURL }
+        let kind = targetType == "chapter" ? "chapters" : "series"
+        let order = sort == "oldest" ? "old" : (sort == "top" ? "top" : "new")
+        let result: PagesComments = try await request("/api/community/\(kind)/\(id)/comments?sort=\(order)")
+        return result.items.map(\.comment)
     }
 
     func reactToComment(id: String, reaction: String) async throws {
-        let _: EmptyResponse = try await request("/api/community/comments/\(id)/react", method: "POST", body: ["reaction": reaction])
+        guard reaction == "like" || reaction == "unlike" else { return }
+        let _: EmptyResponse = try await request("/api/community/comments/\(id)/like", method: "POST", body: ["liked": reaction == "like"])
     }
 
     func updateProfile(displayName: String, bio: String, themeColor: String) async throws {
-        let _: EmptyResponse = try await request("/api/users/me/profile", method: "PATCH", body: [
-            "displayName": displayName, "bio": bio, "themeColor": themeColor,
+        let _: EmptyResponse = try await request("/api/profile", method: "PATCH", body: [
+            "displayName": displayName, "bio": bio,
         ])
         await loadSession()
     }
 
     func editableProfile(username: String) async throws -> EditableProfile {
-        let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
-        let response: ProfileEnvelope = try await request("/api/users/\(encoded)")
-        return response.profile
+        let response: AuthResponse = try await request("/api/profile")
+        return EditableProfile(displayName: response.user?.displayName, bio: response.user?.bio, themeColor: nil)
     }
 
     func notifications() async throws -> NotificationsPayload { try await request("/api/users/notifications") }
@@ -157,20 +168,22 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func submitSupport(email: String, category: String, subject: String, message: String, turnstileToken: String?) async throws {
-        var body: [String: Any] = ["email": email, "category": category, "subject": subject, "message": message]
-        if let turnstileToken, !turnstileToken.isEmpty { body["turnstileToken"] = turnstileToken }
-        let _: SupportTicketResult = try await request("/api/support/tickets", method: "POST", body: body)
+        guard user != nil else { throw ManhweliaError.server("Destek talebi göndermek için giriş yap.") }
+        let body: [String: Any] = ["kind": "support", "category": category, "title": subject, "message": message, "language": "tr"]
+        let _: EmptyResponse = try await request("/api/helpdesk/tickets", method: "POST", body: body)
     }
 
     func postComment(targetType: String, targetId: String, parentId: String?, body: String, isSpoiler: Bool) async throws {
-        var payload: [String: Any] = ["targetType": targetType, "targetId": targetId, "body": body, "isSpoiler": isSpoiler]
-        if let parentId { payload["parentId"] = parentId }
-        let _: EmptyResponse = try await request("/api/community/comments", method: "POST", body: payload)
+        guard let id = Int(targetId), id > 0 else { throw ManhweliaError.invalidURL }
+        let kind = targetType == "chapter" ? "chapters" : "series"
+        var payload: [String: Any] = ["content": body, "spoiler": isSpoiler]
+        if let parentId, let parent = Int(parentId) { payload["parentId"] = parent }
+        let _: EmptyResponse = try await request("/api/community/\(kind)/\(id)/comments", method: "POST", body: payload)
     }
 
     func detail(slug: String) async throws -> SeriesDetail {
         guard let id = Int(slug), id > 0 else { throw ManhweliaError.invalidURL }
-        let rows: [PagesSeries] = try await request("/api/series")
+        let rows = try await catalogRows()
         guard let series = rows.first(where: { $0.id == id }) else { throw ManhweliaError.server("Seri bulunamadı.") }
         let chapters: [PagesChapter] = try await request("/api/series/\(id)/chapters")
         return SeriesDetail(series: series.card, chapters: chapters.map { $0.chapter(seriesID: slug) }, userState: nil)
@@ -196,6 +209,32 @@ final class ManhweliaAPI: ObservableObject {
     func localHistory() -> [ReadingHistoryItem] {
         guard let data = UserDefaults.standard.data(forKey: "mw-local-history") else { return [] }
         return (try? JSONDecoder().decode([ReadingHistoryItem].self, from: data)) ?? []
+    }
+
+    func toggleLocalFavorite(_ id: String) {
+        if favoriteIDs.contains(id) { favoriteIDs.remove(id) } else { favoriteIDs.insert(id) }
+        UserDefaults.standard.set(Array(favoriteIDs), forKey: "mw-favorites")
+    }
+
+    func savedSeries() async throws -> [SeriesCard] {
+        try await catalogRows().filter { favoriteIDs.contains(String($0.id)) }.map(\.card)
+    }
+
+    func recommendations(for id: String? = nil) -> [SeriesCard] {
+        let sourceIDs = id.map { [$0] } ?? localHistory().map(\.seriesId)
+        let genres = Set(catalog.filter { sourceIDs.contains(String($0.id)) }.flatMap { $0.card.genres ?? [] }.map(\.id))
+        guard !genres.isEmpty else { return [] }
+        let candidates = catalog.filter { !sourceIDs.contains(String($0.id)) && !genres.isDisjoint(with: ($0.card.genres ?? []).map(\.id)) }
+        return Array(candidates.sorted { ($0.views ?? 0) > ($1.views ?? 0) }.prefix(12).map(\.card))
+    }
+
+    func progress(for chapterID: String) -> Int {
+        UserDefaults.standard.integer(forKey: "mw-page-\(chapterID)")
+    }
+
+    func progressFraction(for chapterID: String) -> Double {
+        let total = UserDefaults.standard.integer(forKey: "mw-count-\(chapterID)")
+        return total > 0 ? min(1, Double(progress(for: chapterID)) / Double(total)) : 0
     }
 
     func library() async throws -> LibraryPayload { try await request("/api/library") }
@@ -237,6 +276,7 @@ final class ManhweliaAPI: ObservableObject {
 
     func saveProgress(seriesId: String, chapterId: String, page: Int, pageCount: Int) async {
         UserDefaults.standard.set(page, forKey: "mw-page-\(chapterId)")
+        UserDefaults.standard.set(pageCount, forKey: "mw-count-\(chapterId)")
     }
 
     private func request<T: Decodable>(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> T {

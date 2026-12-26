@@ -30,14 +30,9 @@ struct CommentsView: View {
                                 } else { Text(comment.body).font(.subheadline).foregroundStyle(.white) }
                                 if let date = comment.createdAt { Text(date).font(.caption2).foregroundStyle(MWTheme.muted) }
                                 HStack(spacing: 16) {
-                                    Button { Task { await react(comment, value: "like") } } label: {
+                                    Button { Task { await react(comment, value: comment.viewerReactions?.contains("like") == true ? "unlike" : "like") } } label: {
                                         Label("\(comment.likesCount ?? 0)", systemImage: comment.viewerReactions?.contains("like") == true ? "hand.thumbsup.fill" : "hand.thumbsup")
                                     }
-                                    Button { Task { await react(comment, value: "dislike") } } label: {
-                                        Label("\(comment.dislikesCount ?? 0)", systemImage: comment.viewerReactions?.contains("dislike") == true ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                                    }
-                                    Button("🔥") { Task { await react(comment, value: "🔥") } }
-                                    Button("💜") { Task { await react(comment, value: "💜") } }
                                     if api.user != nil { Button("Yanıtla") { replyParent = comment }.font(.caption.bold()) }
                                 }.font(.caption).tint(MWTheme.purple)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(13)

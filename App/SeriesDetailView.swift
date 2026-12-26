@@ -24,10 +24,19 @@ struct SeriesDetailView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(series.title).font(.system(size: 27, weight: .bold, design: .rounded))
                     HStack(spacing: 13) {
-                        Label(series.displayRating, systemImage: "star.fill").foregroundStyle(.yellow)
+                        if series.ratingAvg != nil { Label(series.displayRating, systemImage: "star.fill").foregroundStyle(.yellow) }
                         Text("\(series.totalChapters ?? chapters.count) bölüm").foregroundStyle(MWTheme.muted)
                         if let status = series.status { Text(status.capitalized).foregroundStyle(MWTheme.muted) }
                     }.font(.caption.weight(.medium))
+                    if let genres = (detail?.series ?? series).genres, !genres.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 7) {
+                                ForEach(genres, id: \.id) { genre in
+                                    Text(genre.nameTr ?? genre.id).font(.caption.bold()).padding(8).background(MWTheme.surface, in: Capsule())
+                                }
+                            }
+                        }
+                    }
                     if let description = detail?.series.description ?? series.description, !description.isEmpty { Text(description).font(.subheadline).foregroundStyle(MWTheme.muted) }
                     if let first = chapters.min(by: { $0.chapterNumber < $1.chapterNumber }) {
                         NavigationLink {
@@ -39,23 +48,10 @@ struct SeriesDetailView: View {
                                 .foregroundStyle(.black)
                         }.buttonStyle(.plain)
                     }
-                    if api.user != nil {
-                        HStack(spacing: 6) {
-                            Button {
-                                Task { await toggleFavorite() }
-                            } label: {
-                                Label(detail?.userState?.favorite?.isFavorite == true ? "Kütüphanede" : "Kütüphaneme ekle",
-                                      systemImage: detail?.userState?.favorite?.isFavorite == true ? "heart.fill" : "heart")
-                            }.buttonStyle(.borderedProminent).tint(MWTheme.purple)
-                            Menu("Puan ver") {
-                                ForEach(1...5, id: \.self) { score in
-                                    Button("\(score) / 5 yıldız") { Task { await rate(score) } }
-                                }
-                            }.buttonStyle(.bordered)
-                            Button { showLists = true } label: { Image(systemName: "list.bullet.rectangle") }
-                                .buttonStyle(.bordered).tint(MWTheme.purple).accessibilityLabel("Okuma listesine ekle")
-                        }.disabled(ratingBusy)
-                    }
+                    Button { api.toggleLocalFavorite(series.id) } label: {
+                        Label(api.favoriteIDs.contains(series.id) ? "Kütüphanede" : "Kütüphaneye ekle", systemImage: api.favoriteIDs.contains(series.id) ? "bookmark.fill" : "bookmark")
+                            .frame(maxWidth: .infinity).padding(.vertical, 9)
+                    }.buttonStyle(.bordered).tint(MWTheme.purple)
                     Button { showComments = true } label: { Label("Seri yorumları", systemImage: "text.bubble") }
                         .buttonStyle(.bordered).tint(MWTheme.purple)
                 }
@@ -81,16 +77,32 @@ struct SeriesDetailView: View {
                                 Image(systemName: "book.closed").foregroundStyle(MWTheme.purple).frame(width: 40, height: 40).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 12))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(chapter.label).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
-                                    Text("\(chapter.pageCount) sayfa").font(.caption).foregroundStyle(MWTheme.muted)
+                                    if api.progress(for: chapter.id) > 0 { Text("Sayfa \(api.progress(for: chapter.id))").font(.caption).foregroundStyle(MWTheme.muted) }
                                 }
                                 Spacer(); Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)
                             }.padding(11).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
                         }.buttonStyle(.plain)
                     }
                 }
+                let related = api.recommendations(for: series.id)
+                if !related.isEmpty {
+                    Text("Benzer seriler").font(.title3.bold())
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 12) {
+                            ForEach(related) { item in
+                                NavigationLink { SeriesDetailView(series: item) } label: {
+                                    VStack(alignment: .leading) {
+                                        CoverView(path: item.coverUrl, width: 120)
+                                        Text(item.title).font(.caption.bold()).lineLimit(2).frame(width: 120, alignment: .leading)
+                                    }
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
             }.padding(18)
         }
-        .background(MWTheme.background.ignoresSafeArea())
+        .background(MWTheme.backdrop.ignoresSafeArea())
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .sheet(isPresented: $showComments) { CommentsView(targetType: "series", targetId: series.id) }
         .sheet(isPresented: $showLists) { AddToListView(series: series) }
@@ -99,11 +111,8 @@ struct SeriesDetailView: View {
 
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            if let path = series.bannerUrl ?? series.coverUrl, let url = api.url(path) {
-                AsyncImage(url: url) { phase in if case .success(let image) = phase { image.resizable().scaledToFill() } else { MWTheme.surface } }
-                    .frame(height: 210).clipped()
-            } else { MWTheme.surface.frame(height: 210) }
-            LinearGradient(colors: [.clear, MWTheme.background], startPoint: .center, endPoint: .bottom).frame(height: 210)
+            RemoteArtwork(url: api.url(series.bannerUrl ?? series.coverUrl)).frame(height: 280)
+            LinearGradient(colors: [.clear, MWTheme.background], startPoint: .center, endPoint: .bottom).frame(height: 280)
             HStack(alignment: .bottom, spacing: 14) {
                 CoverView(path: series.coverUrl, width: 105).shadow(color: .black.opacity(0.4), radius: 12, y: 6)
                 VStack(alignment: .leading) { Text("MANHWELIA SERİSİ").font(.system(size: 10, weight: .black)).tracking(2).foregroundStyle(MWTheme.purple); Spacer(minLength: 0) }.padding(.bottom, 6)

@@ -9,11 +9,19 @@ struct PagesSeries: Decodable {
     let status: String?
     let views: Int?
     let lastTrDate: String?
+    let genres: String?
 
     var card: SeriesCard {
         SeriesCard(id: String(id), slug: String(id), title: title, description: description,
                    type: nil, status: status, coverUrl: Self.image(cover), bannerUrl: Self.image(banner),
-                   ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
+                   ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: genreValues)
+    }
+
+    private var genreValues: [Genre] {
+        (genres ?? "").split(separator: ",").map {
+            let name = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Genre(id: name, slug: name, nameEn: nil, nameTr: name, color: nil)
+        }.filter { !$0.id.isEmpty }
     }
 
     static func image(_ path: String?) -> String? {
@@ -55,5 +63,31 @@ struct PagesReader: Decodable {
         let title: String?
         let seriesTitle: String
         let seriesCover: String?
+    }
+}
+
+struct PagesComments: Decodable {
+    let items: [Item]
+    struct Item: Decodable {
+        let id: Int
+        let parentId: Int?
+        let content: String
+        let deleted: Bool
+        let spoiler: Bool
+        let createdAt: String?
+        let likes: Int
+        let liked: Bool
+        let author: Author?
+        var comment: CommunityComment {
+            CommunityComment(id: String(id), body: content, isSpoiler: spoiler, isDeleted: deleted,
+                parentId: parentId.map { String($0) }, likesCount: likes, dislikesCount: nil,
+                viewerReactions: liked ? ["like"] : [], createdAt: createdAt,
+                author: CommentAuthor(username: author?.username, displayName: author?.displayName, avatarUrl: author?.avatar))
+        }
+    }
+    struct Author: Decodable {
+        let username: String?
+        let displayName: String?
+        let avatar: String?
     }
 }

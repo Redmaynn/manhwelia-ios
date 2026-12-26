@@ -33,14 +33,12 @@ struct AccountView: View {
                     Text("@\(user.username ?? "okuyucu")").foregroundStyle(MWTheme.muted)
                     Button(role: .destructive) { Task { await api.logout() } } label: { Label("Oturumu kapat", systemImage: "rectangle.portrait.and.arrow.right") }
                         .buttonStyle(.bordered).tint(.red)
-                    NavigationLink { NotificationsView() } label: { Label("Bildirimler", systemImage: "bell.badge").frame(maxWidth: .infinity, alignment: .leading) }
-                        .buttonStyle(.bordered).tint(MWTheme.purple)
                     NavigationLink { ProfileEditView() } label: { Label("Profil bilgilerini düzenle", systemImage: "person.crop.circle.badge.checkmark").frame(maxWidth: .infinity, alignment: .leading) }
                         .buttonStyle(.bordered).tint(MWTheme.purple)
                 } else {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(modeTitle).font(.title2.bold())
-                        Text("Manhwelia hesabınla kütüphane ve okuma geçmişini eşitle.").font(.subheadline).foregroundStyle(MWTheme.muted)
+                        Text("Manhwelia hesabınla yorum yap ve destek taleplerini yönet.").font(.subheadline).foregroundStyle(MWTheme.muted)
                         if mode == .register {
                             TextField("Kullanıcı adı", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .padding(14).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 13))
@@ -103,7 +101,7 @@ struct AccountView: View {
                                    (api.authCapabilities?.turnstileEnabled == true && turnstileToken == nil) ||
                                    (api.authCapabilities?.turnstileEnabled == true && api.authCapabilities?.turnstileSiteKey == nil))
                         if mode == .login {
-                            HStack { Button("Hesap oluştur") { mode = .register; message = nil }; Spacer(); Button("Şifremi unuttum") { mode = .forgot; message = nil } }
+                            HStack { Button("Hesap oluştur") { mode = .register; message = nil }; Spacer(); Link("Hesap desteği", destination: URL(string: "https://manhwelia.com/legal#support")!) }
                                 .font(.caption.bold()).tint(MWTheme.purple)
                         } else {
                             Button("Girişe dön") { mode = .login; message = nil }.font(.caption.bold()).tint(MWTheme.purple)
@@ -117,13 +115,13 @@ struct AccountView: View {
                 }
                 .buttonStyle(.bordered).tint(MWTheme.purple)
                 HStack(spacing: 18) {
-                    Link("Gizlilik", destination: URL(string: "https://manhwelia.com/privacy")!)
-                    Link("Kullanım koşulları", destination: URL(string: "https://manhwelia.com/terms")!)
+                    Link("Gizlilik", destination: URL(string: "https://manhwelia.com/legal#privacy")!)
+                    Link("Kullanım koşulları", destination: URL(string: "https://manhwelia.com/legal#terms")!)
                 }
                 .font(.caption).tint(MWTheme.muted)
             }.padding(20)
         }
-        .background(MWTheme.background.ignoresSafeArea())
+        .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Hesap").navigationBarTitleDisplayMode(.inline)
         .task { if !api.authChecked { await api.loadSession() } }
     }
@@ -141,7 +139,7 @@ struct AccountView: View {
         case .login: return !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
         case .register:
             let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (3...24).contains(user.count) && user.range(of: "^[a-zA-Z0-9_.-]+$", options: .regularExpression) != nil && validEmail && validPassword
+            return (3...24).contains(user.count) && user.range(of: "^[a-zA-Z0-9_]+$", options: .regularExpression) != nil && validEmail && validPassword
         case .forgot: return validEmail
         case .reset: return resetToken.count >= 16 && validPassword
         }
@@ -153,6 +151,6 @@ struct AccountView: View {
     }
 
     private var validPassword: Bool {
-        (8...128).contains(password.count) && password.range(of: "[A-Z]", options: .regularExpression) != nil && password.range(of: "[a-z]", options: .regularExpression) != nil && password.range(of: "[0-9]", options: .regularExpression) != nil
+        password.count >= 8 && password.utf8.count <= 72
     }
 }

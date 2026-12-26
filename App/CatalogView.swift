@@ -19,6 +19,9 @@ struct CatalogView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 searchBox
+                if loading && items.isEmpty {
+                    HStack(spacing: 14) { ArtworkSkeleton().frame(height: 210); ArtworkSkeleton().frame(height: 210) }
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(sorts, id: \.0) { option in
@@ -59,7 +62,7 @@ struct CatalogView: View {
                 }
             }.padding(.horizontal, 18).padding(.top, 10)
         }
-        .background(MWTheme.background.ignoresSafeArea())
+        .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load(page: 1, append: false) }
@@ -116,10 +119,10 @@ private struct SeriesTile: View {
                 CoverView(path: item.coverUrl).frame(maxWidth: .infinity).frame(height: 206).clipped()
                 LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
                     .frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 16))
-                Label(item.displayRating, systemImage: "star.fill").font(.caption.bold()).foregroundStyle(.white).padding(9)
+                if let status = item.status { Text(status).font(.caption2.bold()).foregroundStyle(.white).padding(9) }
             }
             Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.white)
-            Text("\(item.totalChapters ?? 0) bölüm").font(.caption).foregroundStyle(MWTheme.muted)
+            if let genre = item.genres?.first?.nameTr { Text(genre).font(.caption).foregroundStyle(MWTheme.muted) }
         }.padding(9).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

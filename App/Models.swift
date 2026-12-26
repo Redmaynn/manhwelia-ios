@@ -150,6 +150,24 @@ struct AuthUser: Decodable, Identifiable {
     let bio: String?
     let themeColor: String?
     let readerSettings: ReaderPreferences?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, username, email, displayName, avatarUrl, bannerUrl, avatar, banner, role, bio, themeColor, readerSettings
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let number = try? c.decode(Int.self, forKey: .id) { id = String(number) }
+        else { id = try c.decode(String.self, forKey: .id) }
+        username = try c.decodeIfPresent(String.self, forKey: .username)
+        email = try c.decodeIfPresent(String.self, forKey: .email)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl) ?? c.decodeIfPresent(String.self, forKey: .avatar)
+        bannerUrl = try c.decodeIfPresent(String.self, forKey: .bannerUrl) ?? c.decodeIfPresent(String.self, forKey: .banner)
+        role = try c.decodeIfPresent(String.self, forKey: .role)
+        bio = try c.decodeIfPresent(String.self, forKey: .bio)
+        themeColor = try c.decodeIfPresent(String.self, forKey: .themeColor)
+        readerSettings = try c.decodeIfPresent(ReaderPreferences.self, forKey: .readerSettings)
+    }
 }
 
 struct ProfileEnvelope: Decodable {

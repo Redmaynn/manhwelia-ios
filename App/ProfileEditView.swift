@@ -6,6 +6,7 @@ struct ProfileEditView: View {
     @State private var bio = ""
     @State private var color = "#8B5CF6"
     @State private var busy = false
+    @State private var loaded = false
     @State private var message: String?
     private let colors = ["#8B5CF6", "#EC4899", "#38BDF8", "#34D399", "#F59E0B", "#F4F4F5"]
 
@@ -14,20 +15,11 @@ struct ProfileEditView: View {
             Section("Profil") {
                 TextField("Görünen ad", text: $displayName).textInputAutocapitalization(.words)
                 TextField("Biyografi", text: $bio, axis: .vertical).lineLimit(3...7)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Tema rengi")
-                    HStack(spacing: 12) {
-                        ForEach(colors, id: \.self) { value in
-                            Circle().fill(Color(hex: value)).frame(width: 32, height: 32)
-                                .overlay(Circle().stroke(color == value ? .white : .clear, lineWidth: 2))
-                                .onTapGesture { color = value }
-                        }
-                    }
-                }.padding(.vertical, 5)
+                Text("\(bio.count) / 300").font(.caption).foregroundStyle(MWTheme.muted)
             }
             if let message { Text(message).foregroundStyle(.green) }
             Button { Task { await save() } } label: { if busy { ProgressView() } else { Text("Profili kaydet") } }
-                .disabled(busy || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(busy || !loaded || bio.count > 300 || !(2...32).contains(displayName.trimmingCharacters(in: .whitespacesAndNewlines).count))
         }
         .scrollContentBackground(.hidden).background(MWTheme.background)
         .navigationTitle("Profili düzenle").toolbarBackground(MWTheme.background, for: .navigationBar)
@@ -41,6 +33,7 @@ struct ProfileEditView: View {
                     displayName = profile.displayName ?? displayName
                     bio = profile.bio ?? ""
                     color = profile.themeColor ?? color
+                    loaded = true
                 } catch { message = error.localizedDescription }
             }
         }
