@@ -14,6 +14,7 @@ struct AccountView: View {
     @State private var mode: FormMode = .login
     @State private var busy = false
     @State private var message: String?
+    @State private var cacheCleared = false
 
     var body: some View {
         ScrollView {
@@ -102,6 +103,16 @@ struct AccountView: View {
                         }
                     }.padding(16).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Uygulama ayarları").font(.headline)
+                    Button {
+                        ArtworkCache.shared.clearPublicCache()
+                        cacheCleared = true
+                    } label: {
+                        Label(cacheCleared ? "Görsel önbelleği temizlendi" : "Görsel önbelleğini temizle", systemImage: cacheCleared ? "checkmark.circle" : "trash")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.plain)
+                }.padding(14).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                 NavigationLink { SupportView() } label: {
                     Label("Destek talebi", systemImage: "questionmark.bubble")
                         .frame(maxWidth: .infinity, alignment: .leading)

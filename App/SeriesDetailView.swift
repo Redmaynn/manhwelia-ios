@@ -38,7 +38,7 @@ struct SeriesDetailView: View {
                 }.font(.caption.bold()).foregroundStyle(MWTheme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                if let text = series.description, !text.isEmpty {
+                if let text = (detail?.series ?? series).description, !text.isEmpty {
                     Button { withAnimation { expanded.toggle() } } label: {
                         HStack(alignment: .top) {
                             Text(text).lineSpacing(4).font(.subheadline).lineLimit(expanded ? nil : 3)
@@ -86,7 +86,7 @@ struct SeriesDetailView: View {
             }
             LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
-                CoverView(path: series.coverUrl,width: 132).shadow(radius: 10)
+                CoverView(path: series.coverUrl,width: 142).shadow(radius: 10)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.caption).padding(7).background(.black.opacity(0.65), in: Circle()).padding(6)
@@ -110,7 +110,7 @@ struct SeriesDetailView: View {
                     Text(series.topics.prefix(3).joined(separator: " • ")).font(.caption).foregroundStyle(MWTheme.muted)
                 }
             }.padding(14)
-        }.frame(height: 250).clipShape(RoundedRectangle(cornerRadius: 16))
+        }.frame(height: 238).clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private var actions: some View {
@@ -156,7 +156,7 @@ struct SeriesDetailView: View {
                         HStack(spacing: 12) {
                             Image(systemName: api.progressFraction(for: chapter.id) >= 1 ? "checkmark.circle.fill" : (chapter.id == resumeID ? "play.fill" : "book"))
                                 .foregroundStyle(api.progressFraction(for: chapter.id) >= 1 || chapter.id == resumeID ? MWTheme.mint : MWTheme.purple)
-                                .frame(width: 38,height: 38).background(MWTheme.surface,in: Circle())
+                                .frame(width: 32,height: 32).background(MWTheme.surface,in: Circle())
                             VStack(alignment: .leading,spacing: 5) {
                                 Text(chapter.label).font(.subheadline.bold()).lineLimit(1)
                                 if api.progress(for: chapter.id) > 0 {
@@ -166,7 +166,7 @@ struct SeriesDetailView: View {
                             }
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)
-                        }.padding(.vertical,11).contentShape(Rectangle())
+                        }.padding(.vertical,8).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
                 }

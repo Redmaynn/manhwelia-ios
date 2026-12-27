@@ -10,15 +10,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 21) {
-                HStack {
-                    Brand()
-                    Spacer()
-                    NavigationLink { CatalogView() } label: {
-                        Image(systemName: "magnifyingglass").font(.headline).frame(width: 44,height: 44)
-                            .background(.thinMaterial, in: Circle())
-                    }.accessibilityLabel("Seri ara")
-                }.padding(.horizontal,18)
+            LazyVStack(alignment: .leading, spacing: 16) {
                 if api.offlineCatalog {
                     Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(.caption).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
                 }
@@ -30,7 +22,7 @@ struct HomeView: View {
                     }.padding().background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal)
                 }
                 if loading && data == nil {
-                    ArtworkSkeleton().frame(height: 300).padding(.horizontal)
+                    ArtworkSkeleton().frame(height: 246).padding(.horizontal)
                     HStack { ForEach(0..<3) { _ in ArtworkSkeleton().frame(height: 160) } }.padding(.horizontal)
                 }
                 if let items = data?.featured, !items.isEmpty {
@@ -48,7 +40,19 @@ struct HomeView: View {
                 }
             }.padding(.top,6).padding(.bottom,26)
         }
-        .background(LinearGradient(colors: [artworkColor.opacity(0.52), MWTheme.background, MWTheme.background], startPoint: .topLeading, endPoint: .bottom).background(MWTheme.background).ignoresSafeArea())
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                    Brand()
+                    Spacer()
+                    NavigationLink { CatalogView() } label: {
+                        Image(systemName: "magnifyingglass").font(.headline).frame(width: 44,height: 44)
+                            .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 11))
+                    }.accessibilityLabel("Seri ara")
+                }.padding(.horizontal,18)
+                .padding(.vertical, 4)
+                .background(MWTheme.background)
+        }
+        .background(LinearGradient(colors: [artworkColor.opacity(0.19), MWTheme.background, MWTheme.background], startPoint: .topLeading, endPoint: .bottom).background(MWTheme.background).ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { api.refreshCatalog(); await load() }
@@ -57,7 +61,7 @@ struct HomeView: View {
     }
 
     private func updates(_ items: [SeriesCard]) -> some View {
-        VStack(spacing: 12) {
+        LazyVStack(spacing: 8) {
             NavigationLink { CatalogView() } label: {
                 HStack {
                     Text("Son güncellenenler").font(.title3.bold())
@@ -66,22 +70,24 @@ struct HomeView: View {
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.purple)
                 }
             }.buttonStyle(.plain)
-            ForEach(items.prefix(4)) { item in
+            ForEach(items.prefix(6)) { item in
                 NavigationLink(value: item) {
                     HStack(spacing: 13) {
-                        CoverView(path: item.coverUrl, width: 52)
+                        CoverView(path: item.coverUrl, width: 40)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(item.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
                             if let number = api.latestNumber(item.id) {
                                 Text("Bölüm \(number.formatted())").font(.caption.bold()).foregroundStyle(MWTheme.mint)
                             }
+                            if let date = api.latestDate(item.id) {
+                                Text(date.prefix(10)).font(.caption2).foregroundStyle(MWTheme.muted)
+                            }
                         }
                         Spacer()
-                        Image(systemName: "arrow.up.right").font(.footnote.bold()).foregroundStyle(MWTheme.muted)
-                            .frame(width: 32,height: 32).background(MWTheme.surface,in: Circle())
-                    }
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(MWTheme.muted)
+                    }.padding(6).contentShape(Rectangle())
                 }.buttonStyle(.plain)
-                    .padding(10).background(MWTheme.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
+                Divider().overlay(MWTheme.surface)
             }
         }.padding(.horizontal,18)
     }
@@ -90,7 +96,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Okumaya devam et").font(.title3.bold()).padding(.horizontal, 18)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                LazyHStack(spacing: 10) {
                     ForEach(Array(history.prefix(8))) { item in
                         let series = SeriesCard(id: item.seriesId, slug: item.seriesSlug, title: item.seriesTitle, description: nil, type: nil, status: nil, coverUrl: item.coverUrl, bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
                         let chapter = Chapter(id: item.chapterId, seriesId: item.seriesId, chapterNumber: item.chapterNumber, title: item.chapterTitle, slug: item.chapterSlug, pageCount: 0, publishState: "published")
@@ -98,7 +104,7 @@ struct HomeView: View {
                             ReaderView(series: series, chapter: chapter)
                         } label: {
                             HStack(spacing: 12) {
-                                CoverView(path: item.coverUrl, width: 62)
+                                CoverView(path: item.coverUrl, width: 52)
                                 VStack(alignment: .leading, spacing: 7) {
                                     Text(item.seriesTitle).font(.subheadline.bold()).lineLimit(2)
                                     Text("Bölüm \(item.chapterNumber.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
@@ -109,8 +115,8 @@ struct HomeView: View {
                                     Label("Devam et", systemImage: "play.fill").font(.caption.bold()).foregroundStyle(MWTheme.purple)
                                 }
                                 Spacer(minLength: 0)
-                            }.padding(12).frame(width: 260, alignment: .leading)
-                             .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 20))
+                            }.padding(9).frame(width: 235, alignment: .leading)
+                             .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                         }.buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 18)
@@ -127,7 +133,7 @@ struct HomeView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 13) {
                         ForEach(items) { item in
-                            NavigationLink(value: item) { PosterTile(item: item).frame(width: 136) }.buttonStyle(.plain)
+                            NavigationLink(value: item) { PosterTile(item: item).frame(width: 116) }.buttonStyle(.plain)
                         }
                     }.padding(.horizontal,18)
                 }

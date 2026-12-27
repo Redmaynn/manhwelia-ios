@@ -183,7 +183,7 @@ struct ReaderView: View {
             }
             .coordinateSpace(name: "reading")
             .onPreferenceChange(PageFrames.self) { frames in
-                guard !restoring, let visible = frames.filter({ $0.value.maxY > 30 }).keys.min(),
+                guard !restoring, let visible = frames.filter({ $0.value.maxY > 30 && $0.value.minY <= 30 }).keys.min() ?? frames.filter({ $0.value.minY >= 0 }).min(by: { $0.value.minY < $1.value.minY })?.key,
                       visible != currentPage else { return }
                 scheduleProgress(page: visible, count: images.count)
             }

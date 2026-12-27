@@ -24,8 +24,7 @@ struct SavedLibraryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Kütüphane").font(.system(size: 26,weight: .semibold))
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     HStack(spacing: 20) {
                         Label("\(api.favoriteIDs.count) kayıt",systemImage: "bookmark.fill")
@@ -93,7 +92,7 @@ struct SavedLibraryView: View {
                             HStack(spacing: 13) {
                                 CoverView(path: item.coverUrl, width: 66)
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(item.seriesTitle).font(.headline)
+                                    Text(item.seriesTitle).font(.subheadline.bold()).lineLimit(2)
                                     Text("Bölüm \(item.chapterNumber.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
                                     ProgressView(value: api.progressFraction(for: item.chapterId)).tint(MWTheme.purple)
                                     Text("Sayfa \(max(1, api.progress(for: item.chapterId))) · %\(Int(api.progressFraction(for: item.chapterId) * 100))").font(.caption2).foregroundStyle(MWTheme.muted)
@@ -103,12 +102,13 @@ struct SavedLibraryView: View {
                         }.buttonStyle(.plain)
                     }
                 }
-                Text("Kaydedilenler ve okuma konumu bu cihazda saklanır.").font(.caption).foregroundStyle(MWTheme.muted)
             }.padding(18)
         }
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("Kütüphane").navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(MWTheme.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .task(id: api.favoriteIDs) { await load() }
         .onAppear { history = api.localHistory() }
         .refreshable { await load() }
@@ -116,7 +116,9 @@ struct SavedLibraryView: View {
 
     private var emptyLibrary: some View {
         VStack(spacing: 12) {
-            Image("HomeArtwork").resizable().scaledToFit().frame(width: 112, height: 82).clipShape(RoundedRectangle(cornerRadius: 10))
+            Image(systemName: selection == 0 ? "books.vertical.fill" : "clock.arrow.circlepath")
+                .font(.system(size: 35, weight: .light)).foregroundStyle(MWTheme.purple)
+                .frame(width: 76, height: 76).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 18))
             Text(selection == 0 ? "İlk serini kaydet" : "Okuma geçmişin boş").font(.headline)
             NavigationLink { CatalogView() } label: {
                 Label("Serileri keşfet", systemImage: "safari").font(.subheadline.bold()).padding(12)

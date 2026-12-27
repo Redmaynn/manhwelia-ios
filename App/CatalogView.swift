@@ -61,7 +61,7 @@ struct CatalogView: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
                     TextField("Seri veya tür ara",text: $query).autocorrectionDisabled().submitLabel(.search).onSubmit { rememberSearch() }
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Aramayı temizle") }
-                }.padding(14).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 if query.isEmpty && !searchHistory.isEmpty {
                     HStack { Text("Son aramalar").font(.caption.bold()).foregroundStyle(MWTheme.muted); Spacer(); Button("Temizle") { searchHistoryData = "" }.font(.caption) }
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -112,7 +112,10 @@ struct CatalogView: View {
                     Text(message)
                     Button("Tekrar dene") { Task { await load() } }
                 } else if matches.isEmpty {
-                    Text("Bu seçime uygun seri bulunamadı.").foregroundStyle(MWTheme.muted)
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(MWTheme.purple)
+                        Text("Bu seçime uygun seri bulunamadı.").font(.subheadline).foregroundStyle(MWTheme.muted)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 24)
                     Button("Filtreleri temizle") { genre = ""; status = ""; type = ""; query = "" }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 96 : 138),spacing: 12,alignment: .top)], spacing: 20) {
@@ -142,6 +145,8 @@ struct CatalogView: View {
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(MWTheme.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .refreshable { api.refreshCatalog(); await load() }
         .task { if items.isEmpty { await load() } }
     }

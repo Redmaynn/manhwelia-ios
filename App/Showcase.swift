@@ -23,7 +23,7 @@ struct Brand: View {
                 p.closeSubpath()
             }.fill(LinearGradient(colors: [.white, MWTheme.purple, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 32,height: 30)
-            Text("Manhwelia").font(.system(size: 24, weight: .black, design: .rounded)).tracking(-0.9)
+            Text("Manhwelia").font(.system(size: 21, weight: .bold)).tracking(-0.9)
         }
     }
 }
@@ -38,7 +38,7 @@ struct SaveButton: View {
         } label: {
             Image(systemName: saved ? "bookmark.fill" : "bookmark")
                 .font(.body.bold()).foregroundStyle(saved ? MWTheme.mint : Color.white)
-                .frame(width: 46,height: 46).background(.ultraThinMaterial, in: Circle())
+                .frame(width: 44,height: 44).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
         }.buttonStyle(.plain).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
     }
 }
@@ -49,7 +49,7 @@ struct PosterTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             MWTheme.surface.aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay { RemoteArtwork(url: api.url(item.coverUrl), fit: true) }
+                .overlay { RemoteArtwork(url: api.url(item.coverUrl), fit: false) }
                 .clipShape(RoundedRectangle(cornerRadius: 13,style: .continuous))
             Text(item.title).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
@@ -91,43 +91,42 @@ struct Showcase: View {
                 slide(items[i]).tag(i)
             }
         }.tabViewStyle(.page(indexDisplayMode: .never))
-        .frame(height: vertical == .compact ? 210 : min(356, max(270, UIScreen.main.bounds.height * 0.35)))
+        .frame(height: vertical == .compact ? 190 : 246)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 4) {
                 ForEach(items.indices, id: \.self) { i in
                     Capsule().fill(.white.opacity(index == i ? 1 : 0.46)).frame(width: index == i ? 20 : 5,height: 5)
                 }
-            }.padding(9).background(.black.opacity(0.45), in: Capsule()).padding(15)
+            }.padding(6).background(MWTheme.background.opacity(0.75), in: Capsule()).padding(8)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22,style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22,style: .continuous).stroke(.white.opacity(0.14)))
+        .clipShape(RoundedRectangle(cornerRadius: 15,style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 15,style: .continuous).stroke(.white.opacity(0.14)))
         .padding(.horizontal, 16)
         .onChange(of: index) { i in
-            if items.indices.contains(i) { withAnimation(.easeInOut(duration: 0.5)) { tint = colors[items[i].id] ?? MWTheme.purple } }
+            if items.indices.contains(i) { withAnimation(reduced ? nil : .easeInOut(duration: 0.2)) { tint = colors[items[i].id] ?? MWTheme.purple } }
         }
         .task(id: "\(index)-\(phase)-\(reduced)") {
             guard phase == .active, !reduced, items.count > 1, !UIAccessibility.isVoiceOverRunning else { return }
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.48)) { index = (index + 1) % items.count }
+            withAnimation(.easeInOut(duration: 0.22)) { index = (index + 1) % items.count }
         }
     }
 
     private func slide(_ item: SeriesCard) -> some View {
         GeometryReader { geo in
-            let compact = geo.size.height < 245
-            let coverWidth = min(geo.size.width * 0.35, geo.size.height * 0.50)
+            let compact = geo.size.height < 210
+            let coverWidth = min(geo.size.width * 0.38, (geo.size.height - 38) / 1.5)
             ZStack {
                 RemoteArtwork(url: api.url(item.bannerUrl ?? item.coverUrl), fallback: api.url(item.coverUrl))
-                    .blur(radius: item.bannerUrl == nil ? 18 : 6)
-                    .scaleEffect(1.15)
+
                 LinearGradient(colors: [MWTheme.background.opacity(0.98), MWTheme.background.opacity(0.85), (colors[item.id] ?? .indigo).opacity(0.48)], startPoint: .leading, endPoint: .trailing)
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: compact ? 5 : 9) {
                         Text(editor ? "EDİTÖRÜN SEÇİMİ" : "ÖNE ÇIKANLAR")
                             .font(.caption2.bold()).tracking(1).foregroundStyle(MWTheme.mint)
                         NavigationLink(value: item) {
-                            Text(item.title).font(.system(size: compact ? 19 : 23, weight: .heavy, design: .rounded))
+                            Text(item.title).font(.system(size: compact ? 19 : 23, weight: .bold))
                                 .lineLimit(2).minimumScaleFactor(0.72).multilineTextAlignment(.leading)
                         }.buttonStyle(.plain)
                         HStack(spacing: 6) {
@@ -150,14 +149,14 @@ struct Showcase: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     NavigationLink(value: item) {
-                        RemoteArtwork(url: api.url(item.coverUrl), fit: true) { color in
+                        RemoteArtwork(url: api.url(item.coverUrl), fit: false) { color in
                             colors[item.id] = color
                             if items.indices.contains(index), items[index].id == item.id { tint = color }
                         }
                         .frame(width: coverWidth, height: coverWidth * 1.5)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.22)))
-                        .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
+
                     }.buttonStyle(.plain).accessibilityLabel(item.title)
                 }.foregroundStyle(.white).padding(.horizontal, 14)
             }.frame(width: geo.size.width, height: geo.size.height).clipped()

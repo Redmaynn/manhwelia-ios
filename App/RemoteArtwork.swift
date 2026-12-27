@@ -49,6 +49,11 @@ final class ArtworkCache {
         return try await task.value
     }
 
+    func clearPublicCache() {
+        images.removeAllObjects()
+        cdnSession.configuration.urlCache?.removeAllCachedResponses()
+    }
+
     func prefetchPublicPages(_ urls: [URL]) async {
         for url in urls.prefix(2) where publicArtwork(url) {
             guard !Task.isCancelled else { return }
@@ -97,7 +102,6 @@ struct RemoteArtwork: View {
                     if fit { LinearGradient(colors: [MWTheme.surface, MWTheme.background], startPoint: .top, endPoint: .bottom) }
                     Image(uiImage: image).resizable()
                     .aspectRatio(image.size.width / max(1, image.size.height), contentMode: fit ? .fit : .fill)
-                    .padding(fit ? 3 : 0)
                     .frame(width: geo.size.width, height: geo.size.height).clipped()
                 }
             } else if failed || url == nil {
