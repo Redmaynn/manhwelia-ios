@@ -26,6 +26,7 @@ struct ReaderView: View {
     @State private var jumpID = UUID()
     @State private var bookmark = 0
     @State private var chapterFilter = ""
+    @State private var appliedAccountSettings = false
 
     private var readerBackground: Color {
         switch bgChoice { case "black": return .black; case "paper": return Color(red: 0.93, green: 0.91, blue: 0.85); default: return MWTheme.background }
@@ -70,7 +71,7 @@ struct ReaderView: View {
                             Image(systemName: "forward.end.fill").frame(width: 44,height: 44)
                         }.disabled(reader.nextChapter == nil).accessibilityLabel("Sonraki bölüm")
                     }.padding(.horizontal,12)
-                }.background(.ultraThinMaterial)
+                }.background(MWTheme.background)
             }
         }
         .sheet(isPresented: $showChapters) {
@@ -251,7 +252,7 @@ struct ReaderView: View {
                 .disabled(currentPage + (layout == "double" ? 2 : 1) > images.count && reader.nextChapter == nil)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.ultraThinMaterial)
+        .background(MWTheme.background)
     }
 
     private func stepPage(_ delta: Int, reader: ReaderPayload) {
@@ -274,7 +275,8 @@ struct ReaderView: View {
     private func load(slug: String) async {
         loading = true; error = nil
         do {
-            if let saved = api.user?.readerSettings, data == nil {
+            if let saved = api.user?.readerSettings, !appliedAccountSettings {
+                appliedAccountSettings = true
                 layout = saved.mode
                 direction = saved.direction
                 autoScroll = saved.autoScroll
@@ -331,6 +333,7 @@ private struct ReaderImage: View {
         .task(id: "\(url?.absoluteString ?? "")-\(retry)-\(active)") {
             image = nil
             failed = false
+            if let url, aspect == nil { aspect = ArtworkCache.shared.aspectRatio(for: url) }
             guard active, let url else { return }
             do {
                 let result = try await ArtworkCache.shared.image(from: url)
@@ -344,7 +347,7 @@ private struct ReaderImage: View {
     }
 }
 
-private struct ReaderSettingsView: View {
+struct ReaderSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     let api: ManhweliaAPI
     @Binding var layout: String

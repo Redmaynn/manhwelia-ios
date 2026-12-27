@@ -25,16 +25,9 @@ struct SavedLibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    HStack(spacing: 20) {
-                        Label("\(api.favoriteIDs.count) kayıt",systemImage: "bookmark.fill")
-                        Label("\(history.count) geçmiş",systemImage: "clock.fill")
-                    }.font(.caption.bold()).foregroundStyle(MWTheme.muted)
-                    Spacer()
-                }.padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                 Picker("Kütüphane", selection: $selection) {
-                    Text("Kaydedilenler").tag(0)
-                    Text("Okuma geçmişi").tag(1)
+                    Text("Kaydedilenler (\(api.favoriteIDs.count))").tag(0)
+                    Text("Geçmiş (\(history.count))").tag(1)
                 }.pickerStyle(.segmented)
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
@@ -78,14 +71,16 @@ struct SavedLibraryView: View {
                                         }
                                         Spacer(minLength: 0)
                                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(MWTheme.muted)
-                                    }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                                    }.padding(8).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                                 }.buttonStyle(.plain)
                             }
                         }
                     }
                 } else {
+                    let matches = history.filter { search.isEmpty || $0.seriesTitle.localizedCaseInsensitiveContains(search) }
                     if history.isEmpty { emptyLibrary }
-                    ForEach(history.filter { search.isEmpty || $0.seriesTitle.localizedCaseInsensitiveContains(search) }) { item in
+                    else if matches.isEmpty { Text("Aramana uygun kayıt yok.").font(.subheadline).foregroundStyle(MWTheme.muted) }
+                    ForEach(matches) { item in
                         let series = SeriesCard(id: item.seriesId, slug: item.seriesSlug, title: item.seriesTitle, description: nil, type: nil, status: nil, coverUrl: item.coverUrl, bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
                         let chapter = Chapter(id: item.chapterId, seriesId: item.seriesId, chapterNumber: item.chapterNumber, title: item.chapterTitle, slug: item.chapterSlug, pageCount: 0, publishState: "published")
                         NavigationLink { ReaderView(series: series, chapter: chapter) } label: {

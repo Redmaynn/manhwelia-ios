@@ -11,11 +11,15 @@ final class ArtworkCache {
     private let images = NSCache<NSString, UIImage>()
     private let cdnSession: URLSession
     private let privateSession: URLSession
+    private let publicURLCache: URLCache
+    private let ratios = NSCache<NSString, NSNumber>()
 
     private init() {
         images.totalCostLimit = 48 * 1024 * 1024
         let publicConfig = URLSessionConfiguration.default
-        publicConfig.urlCache = URLCache(memoryCapacity: 12 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024, diskPath: "manhwelia-public-artwork")
+        publicURLCache = URLCache(memoryCapacity: 12 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024, diskPath: "manhwelia-public-artwork")
+        publicConfig.urlCache = publicURLCache
+        ratios.countLimit = 600
         publicConfig.requestCachePolicy = .useProtocolCachePolicy
         publicConfig.httpShouldSetCookies = false
         publicConfig.httpCookieStorage = nil
@@ -51,7 +55,12 @@ final class ArtworkCache {
 
     func clearPublicCache() {
         images.removeAllObjects()
-        cdnSession.configuration.urlCache?.removeAllCachedResponses()
+        publicURLCache.removeAllCachedResponses()
+        ratios.removeAllObjects()
+    }
+
+    func aspectRatio(for url: URL) -> CGFloat? {
+        ratios.object(forKey: url.absoluteString as NSString).map { CGFloat($0.doubleValue) }
     }
 
     func prefetchPublicPages(_ urls: [URL]) async {
@@ -65,6 +74,22 @@ final class ArtworkCache {
         let isPublic = publicArtwork(url)
         let (data, response) = try await (isPublic ? cdnSession : privateSession).data(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        let image = try await Task.detached(priority: .utility) {
+            try Self.decode(data, thumbnail: thumbnail)
+        }.value
+        if !thumbnail, image.size.height > 0 {
+            ratios.setObject(NSNumber(value: Double(image.size.width / image.size.height)), forKey: url.absoluteString as NSString)
+        }
+        let cacheControl = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased() ?? ""
+        if isPublic, let finalURL = http.url, publicArtwork(finalURL), !cacheControl.contains("no-store") && !cacheControl.contains("private") && !cacheControl.contains("no-cache") {
+            let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? Int(image.size.width * image.size.height * 4)
+            let key = url.absoluteString + (thumbnail ? "|thumbnail" : "|original")
+            if cost < 24 * 1024 * 1024 { images.setObject(image, forKey: key as NSString, cost: cost) }
+        }
+        return image
+    }
+
+    nonisolated private static func decode(_ data: Data, thumbnail: Bool) throws -> UIImage {
         let image: UIImage?
         if thumbnail, let source = CGImageSourceCreateWithData(data as CFData, nil),
            let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -75,12 +100,6 @@ final class ArtworkCache {
             image = UIImage(cgImage: decoded)
         } else { image = UIImage(data: data) }
         guard let image else { throw URLError(.cannotDecodeContentData) }
-        let cacheControl = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased() ?? ""
-        if isPublic, let finalURL = http.url, publicArtwork(finalURL), !cacheControl.contains("no-store") && !cacheControl.contains("private") && !cacheControl.contains("no-cache") {
-            let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? Int(image.size.width * image.size.height * 4)
-            let key = url.absoluteString + (thumbnail ? "|thumbnail" : "|original")
-            if cost < 24 * 1024 * 1024 { images.setObject(image, forKey: key as NSString, cost: cost) }
-        }
         return image
     }
 }
@@ -90,7 +109,9 @@ struct RemoteArtwork: View {
     let url: URL?
     var fallback: URL? = nil
     var fit = false
+    var trimCoverBars = false
     var onColor: ((Color) -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @State private var image: UIImage?
     @State private var failed = false
     @State private var retry = 0
@@ -99,10 +120,11 @@ struct RemoteArtwork: View {
         GeometryReader { geo in
             if let image {
                 ZStack {
-                    if fit { LinearGradient(colors: [MWTheme.surface, MWTheme.background], startPoint: .top, endPoint: .bottom) }
+                    if fit { MWTheme.surface }
                     Image(uiImage: image).resizable()
                     .aspectRatio(image.size.width / max(1, image.size.height), contentMode: fit ? .fit : .fill)
                     .frame(width: geo.size.width, height: geo.size.height).clipped()
+                    .transition(.opacity)
                 }
             } else if failed || url == nil {
                 ZStack {
@@ -129,7 +151,9 @@ struct RemoteArtwork: View {
                     result = try await ArtworkCache.shared.image(from: fallback, thumbnail: true)
                 }
                 guard !Task.isCancelled else { return }
-                image = result
+                let display = trimCoverBars ? await Task.detached(priority: .utility) { CoverBars.trim(result) }.value : result
+                guard !Task.isCancelled else { return }
+                withAnimation(reducedMotion ? nil : .easeOut(duration: 0.18)) { image = display }
                 if let onColor, let input = CIImage(image: result) {
                     let filter = CIFilter.areaAverage()
                     filter.inputImage = input

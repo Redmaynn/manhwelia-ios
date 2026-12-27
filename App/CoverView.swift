@@ -6,9 +6,10 @@ struct CoverView: View {
     var width: CGFloat? = nil
 
     var body: some View {
-        RemoteArtwork(url: api.url(path))
-        .background(MWTheme.surface)
-        .frame(width: width, height: width.map { $0 * 1.5 } ?? 196)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        MWTheme.surface
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay { RemoteArtwork(url: api.url(path), trimCoverBars: true) }
+            .frame(width: width)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

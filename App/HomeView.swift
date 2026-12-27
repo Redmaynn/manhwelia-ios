@@ -7,6 +7,8 @@ struct HomeView: View {
     @State private var error: String?
     @State private var history: [ReadingHistoryItem] = []
     @State private var artworkColor = MWTheme.purple
+    @State private var showAllUpdates = false
+    @Environment(\.horizontalSizeClass) private var horizontalSize
 
     var body: some View {
         ScrollView {
@@ -31,12 +33,12 @@ struct HomeView: View {
                 if !history.isEmpty { resumeShelf }
                 if let data {
                     let latest = data.latest ?? []
+                    shelf("Yeni eklenenler", items: Array((data.newSeries ?? []).prefix(10)))
                     if !latest.isEmpty { updates(latest) }
                     shelf("Haftanın popülerleri", items: data.trending ?? [])
-                    shelf("Editörün seçimi", items: data.editorsPicks ?? [])
                     shelf("Sana özel", items: api.recommendations())
                     if let popular = data.popular, popular.count > 1 { shelf("Popüler seriler", items: popular) }
-                    shelf("Yeni eklenenler", items: Array((data.newSeries ?? []).prefix(6)))
+                    shelf("Editörün seçimi", items: data.editorsPicks ?? [])
                 }
             }.padding(.top,6).padding(.bottom,26)
         }
@@ -62,25 +64,27 @@ struct HomeView: View {
 
     private func updates(_ items: [SeriesCard]) -> some View {
         LazyVStack(spacing: 8) {
-            NavigationLink { CatalogView() } label: {
-                HStack {
-                    Text("Son güncellenenler").font(.title3.bold())
-                    Spacer()
-                    Text("Tümü").font(.footnote.bold()).foregroundStyle(MWTheme.purple)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.purple)
+            HStack {
+                Text("Son güncellenenler").font(.title3.bold())
+                Spacer()
+                if items.count > 4 {
+                    Button(showAllUpdates ? "Daha az" : "Daha fazla") { showAllUpdates.toggle() }
+                        .font(.footnote.bold()).foregroundStyle(MWTheme.purple)
                 }
-            }.buttonStyle(.plain)
-            ForEach(items.prefix(6)) { item in
+            }
+            ForEach(items.prefix(showAllUpdates ? items.count : 4)) { item in
                 NavigationLink(value: item) {
                     HStack(spacing: 13) {
-                        CoverView(path: item.coverUrl, width: 40)
+                        CoverView(path: item.coverUrl, width: 46)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(item.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
-                            if let number = api.latestNumber(item.id) {
-                                Text("Bölüm \(number.formatted())").font(.caption.bold()).foregroundStyle(MWTheme.mint)
-                            }
-                            if let date = api.latestDate(item.id) {
-                                Text(date.prefix(10)).font(.caption2).foregroundStyle(MWTheme.muted)
+                            HStack(spacing: 7) {
+                                if let number = api.latestNumber(item.id) {
+                                    Text("Bölüm \(number.formatted())").font(.caption.bold()).foregroundStyle(MWTheme.purple)
+                                }
+                                if let date = api.latestDate(item.id) {
+                                    Text(date.prefix(10)).font(.caption2).foregroundStyle(MWTheme.muted)
+                                }
                             }
                         }
                         Spacer()
@@ -133,7 +137,7 @@ struct HomeView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 13) {
                         ForEach(items) { item in
-                            NavigationLink(value: item) { PosterTile(item: item).frame(width: 116) }.buttonStyle(.plain)
+                            NavigationLink(value: item) { PosterTile(item: item).frame(width: horizontalSize == .regular ? 154 : 118) }.buttonStyle(.plain)
                         }
                     }.padding(.horizontal,18)
                 }
@@ -147,7 +151,7 @@ struct HomeView: View {
         defer { loading = false }
         do {
             data = try await api.home()
-            if data?.latest?.isEmpty != false { error = "Henüz yayımlanmış seri yok." }
+            if data?.featured?.isEmpty != false { error = "Henüz yayımlanmış seri yok." }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

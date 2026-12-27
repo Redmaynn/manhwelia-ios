@@ -48,9 +48,14 @@ struct PosterTile: View {
     let item: SeriesCard
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MWTheme.surface.aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .overlay { RemoteArtwork(url: api.url(item.coverUrl), fit: false) }
-                .clipShape(RoundedRectangle(cornerRadius: 13,style: .continuous))
+            CoverView(path: item.coverUrl)
+                .overlay(alignment: .bottomLeading) {
+                    if let rating = item.ratingAvg {
+                        Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                            .font(.caption2.bold()).foregroundStyle(.white)
+                            .padding(6).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6)).padding(6)
+                    }
+                }
             Text(item.title).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
             HStack(spacing: 4) {
@@ -58,10 +63,6 @@ struct PosterTile: View {
                     Text("Bölüm \(number.formatted())").font(.caption2.bold()).lineLimit(1)
                 }
                 Spacer(minLength: 2)
-                if let rating = item.ratingAvg {
-                    Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
-                        .font(.caption2.bold()).foregroundStyle(.yellow)
-                }
                 if api.favoriteIDs.contains(item.id) {
                     Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(MWTheme.mint)
                 }
@@ -81,6 +82,7 @@ struct Showcase: View {
     @Environment(\.verticalSizeClass) private var vertical
     @State private var index = 0
     @State private var colors: [String: Color] = [:]
+    @State private var visible = false
     let items: [SeriesCard]
     let editor: Bool
     @Binding var tint: Color
@@ -105,8 +107,10 @@ struct Showcase: View {
         .onChange(of: index) { i in
             if items.indices.contains(i) { withAnimation(reduced ? nil : .easeInOut(duration: 0.2)) { tint = colors[items[i].id] ?? MWTheme.purple } }
         }
-        .task(id: "\(index)-\(phase)-\(reduced)") {
-            guard phase == .active, !reduced, items.count > 1, !UIAccessibility.isVoiceOverRunning else { return }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .task(id: "\(index)-\(phase)-\(reduced)-\(visible)") {
+            guard visible, phase == .active, !reduced, items.count > 1, !UIAccessibility.isVoiceOverRunning else { return }
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.22)) { index = (index + 1) % items.count }
@@ -118,7 +122,11 @@ struct Showcase: View {
             let compact = geo.size.height < 210
             let coverWidth = min(geo.size.width * 0.38, (geo.size.height - 38) / 1.5)
             ZStack {
-                RemoteArtwork(url: api.url(item.bannerUrl ?? item.coverUrl), fallback: api.url(item.coverUrl))
+                if let banner = item.bannerUrl, banner != item.coverUrl {
+                    RemoteArtwork(url: api.url(banner), fallback: api.url(item.coverUrl))
+                } else {
+                    (colors[item.id] ?? MWTheme.surface).opacity(0.42)
+                }
 
                 LinearGradient(colors: [MWTheme.background.opacity(0.98), MWTheme.background.opacity(0.85), (colors[item.id] ?? .indigo).opacity(0.48)], startPoint: .leading, endPoint: .trailing)
                 HStack(spacing: 10) {
@@ -149,7 +157,7 @@ struct Showcase: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     NavigationLink(value: item) {
-                        RemoteArtwork(url: api.url(item.coverUrl), fit: false) { color in
+                        RemoteArtwork(url: api.url(item.coverUrl), trimCoverBars: true) { color in
                             colors[item.id] = color
                             if items.indices.contains(index), items[index].id == item.id { tint = color }
                         }

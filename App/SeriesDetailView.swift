@@ -13,6 +13,8 @@ struct SeriesDetailView: View {
     @State private var unreadOnly = false
     @State private var showComments = false
     @State private var chapterQuery = ""
+    @State private var coverTint = MWTheme.surface
+    @State private var chapterLimit = 50
     private var chapters: [Chapter] { detail?.chapters ?? [] }
     private var filteredChapters: [Chapter] {
         let term = chapterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -82,11 +84,13 @@ struct SeriesDetailView: View {
             if let banner = series.bannerUrl, banner != series.coverUrl {
                 RemoteArtwork(url: api.url(banner))
             } else {
-                LinearGradient(colors: [MWTheme.surface, MWTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [coverTint.opacity(0.55), MWTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
             LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
-                CoverView(path: series.coverUrl,width: 142).shadow(radius: 10)
+                RemoteArtwork(url: api.url(series.coverUrl), trimCoverBars: true) { coverTint = $0 }
+                    .frame(width: 136, height: 204)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.caption).padding(7).background(.black.opacity(0.65), in: Circle()).padding(6)
@@ -151,7 +155,7 @@ struct SeriesDetailView: View {
             let matches = filteredChapters
             if matches.isEmpty { Text("Eşleşen bölüm yok.").foregroundStyle(MWTheme.muted) }
             LazyVStack(spacing: 0) {
-                ForEach(matches) { chapter in
+                ForEach(matches.prefix(chapterLimit)) { chapter in
                     NavigationLink { ReaderView(series: series, chapter: chapter) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: api.progressFraction(for: chapter.id) >= 1 ? "checkmark.circle.fill" : (chapter.id == resumeID ? "play.fill" : "book"))
@@ -170,7 +174,14 @@ struct SeriesDetailView: View {
                     }.buttonStyle(.plain)
                     Divider()
                 }
+                if matches.count > chapterLimit {
+                    Button("Daha fazla bölüm göster") { chapterLimit += 50 }
+                        .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(14)
+                }
             }
+            .onChange(of: chapterQuery) { _ in chapterLimit = 50 }
+            .onChange(of: unreadOnly) { _ in chapterLimit = 50 }
+            .onChange(of: ascending) { _ in chapterLimit = 50 }
         }
     }
 

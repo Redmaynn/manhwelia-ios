@@ -15,6 +15,14 @@ struct AccountView: View {
     @State private var busy = false
     @State private var message: String?
     @State private var cacheCleared = false
+    @State private var showReadingSettings = false
+    @AppStorage("mw_reader_layout") private var readerLayout = "vertical"
+    @AppStorage("mw_reader_direction") private var readerDirection = "rtl"
+    @AppStorage("mw_reader_auto_scroll") private var readerAutoScroll = false
+    @AppStorage("mw_reader_speed") private var readerSpeed = 3.0
+    @AppStorage("mw_reader_bg") private var readerBackground = "dark"
+    @AppStorage("mw_reader_gap") private var readerGap = 0.0
+    @AppStorage("mw_reading_dim") private var readerDim = 0.0
 
     var body: some View {
         ScrollView {
@@ -105,6 +113,14 @@ struct AccountView: View {
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Uygulama ayarları").font(.headline)
+                    Button { showReadingSettings = true } label: {
+                        HStack {
+                            Label("Okuma tercihleri", systemImage: "book")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(MWTheme.muted)
+                        }.frame(maxWidth: .infinity)
+                    }.buttonStyle(.plain)
+                    Divider()
                     Button {
                         ArtworkCache.shared.clearPublicCache()
                         cacheCleared = true
@@ -127,6 +143,12 @@ struct AccountView: View {
         }
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Hesap").navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(MWTheme.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .sheet(isPresented: $showReadingSettings) {
+            ReaderSettingsView(api: api, layout: $readerLayout, direction: $readerDirection, autoScroll: $readerAutoScroll,
+                               speed: $readerSpeed, background: $readerBackground, gap: $readerGap, dim: $readerDim)
+        }
         .task { if !api.authChecked { await api.loadSession() } }
     }
 

@@ -24,3 +24,32 @@ targets:
         PRODUCT_NAME: Manhwelia
         CODE_SIGN_STYLE: Manual
         CODE_SIGNING_ALLOWED: NO
+
+  ManhweliaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Manhwelia
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.manhwelia.reader.tests
+  ManhweliaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Manhwelia
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.manhwelia.reader.uitests
+        TEST_TARGET_NAME: Manhwelia
+schemes:
+  Manhwelia:
+    build:
+      targets:
+        Manhwelia: all
+    test:
+      targets:
+        - ManhweliaTests
+        - ManhweliaUITests

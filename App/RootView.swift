@@ -11,16 +11,17 @@ enum MWTheme {
 }
 
 struct RootView: View {
+    @State private var selection = 0
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
             NavigationStack { HomeView() }
-                .tabItem { Label("Ana sayfa", systemImage: "house.fill") }
+                .tabItem { Label("Ana sayfa", systemImage: selection == 0 ? "house.fill" : "house") }.tag(0)
             NavigationStack { CatalogView() }
-                .tabItem { Label("Keşfet", systemImage: "magnifyingglass") }
+                .tabItem { Label("Keşfet", systemImage: "magnifyingglass") }.tag(1)
             NavigationStack { SavedLibraryView() }
-                .tabItem { Label("Kütüphane", systemImage: "books.vertical") }
+                .tabItem { Label("Kütüphane", systemImage: selection == 2 ? "books.vertical.fill" : "books.vertical") }.tag(2)
             NavigationStack { AccountView() }
-                .tabItem { Label("Hesap", systemImage: "person.crop.circle") }
+                .tabItem { Label("Hesap", systemImage: selection == 3 ? "person.crop.circle.fill" : "person.crop.circle") }.tag(3)
         }
         .tint(MWTheme.purple)
         .toolbarBackground(MWTheme.background, for: .tabBar)

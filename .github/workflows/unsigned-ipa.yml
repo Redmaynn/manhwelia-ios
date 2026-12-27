@@ -32,3 +32,44 @@ jobs:
           name: manhwelia-unsigned-native-ipa
           path: Manhwelia-unsigned.ipa
           if-no-files-found: error
+
+  simulator-tests:
+    runs-on: macos-15
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Select two available iPhone sizes
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          data = json.load(open('devices.json'))['devices']
+          for runtime in sorted(data, reverse=True):
+              phones = [d for d in data[runtime] if d['name'].startswith('iPhone') and d.get('isAvailable')]
+              regular = next((d for d in phones if not any(x in d['name'] for x in ('Max', 'Plus', 'Pro'))), None)
+              large = next((d for d in phones if 'Max' in d['name'] or 'Plus' in d['name']), None)
+              if regular and large:
+                  print('PHONE_SMALL=' + regular['udid'])
+                  print('PHONE_LARGE=' + large['udid'])
+                  print('PHONE_SMALL_NAME=' + regular['name'])
+                  print('PHONE_LARGE_NAME=' + large['name'])
+                  break
+          else:
+              raise SystemExit('Two distinct iPhone sizes unavailable')
+          PY
+      - name: Build and test first iPhone
+        run: |
+          echo "Testing $PHONE_SMALL_NAME"
+          xcodebuild -project Manhwelia.xcodeproj -scheme Manhwelia -configuration Debug -destination "id=$PHONE_SMALL" -derivedDataPath test-build -resultBundlePath Small.xcresult -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+      - name: Test second iPhone
+        run: |
+          echo "Testing $PHONE_LARGE_NAME"
+          xcodebuild -project Manhwelia.xcodeproj -scheme Manhwelia -configuration Debug -destination "id=$PHONE_LARGE" -derivedDataPath test-build -resultBundlePath Large.xcresult -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test-without-building
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-test-results
+          path: '*.xcresult'
+          if-no-files-found: warn
