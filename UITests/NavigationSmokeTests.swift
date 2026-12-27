@@ -19,6 +19,7 @@ final class NavigationSmokeTests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         XCTAssertGreaterThan(search.frame.minY, 18)
         capture(app, name: "Home safe area")
+        XCTAssertFalse(app.buttons["Vitrini düzenle"].exists)
         // The native tab bar's accessibility container can include the system
         // bottom inset. Evaluate the actual interactive tab targets.
         for name in ["Ana sayfa", "Keşfet", "Kütüphane", "Hesap"] {
@@ -39,6 +40,7 @@ final class NavigationSmokeTests: XCTestCase {
         capture(app, name: "Library")
         tabs.buttons["Hesap"].tap()
         XCTAssertTrue(app.navigationBars["Hesap"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Manhwelia Studio"].exists)
         let settings = app.buttons["Okuma tercihleri"]
         for _ in 0..<6 where !settings.isHittable { app.swipeUp() }
         XCTAssertTrue(settings.isHittable)

@@ -76,99 +76,175 @@ struct PosterTile: View {
 }
 
 struct Showcase: View {
-    @EnvironmentObject private var api: ManhweliaAPI
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var vertical
+    @Environment(\.horizontalSizeClass) private var horizontal
     @State private var index = 0
-    @State private var colors: [String: Color] = [:]
     @State private var visible = false
-    let items: [SeriesCard]
-    let editor: Bool
+    @State private var paused = false
+    let items: [(banner: SpotlightBanner, series: SeriesCard)]
+    let settings: SpotlightSettings
     @Binding var tint: Color
 
     var body: some View {
-        TabView(selection: $index) {
-            ForEach(items.indices, id: \.self) { i in
-                slide(items[i]).tag(i)
-            }
-        }.tabViewStyle(.page(indexDisplayMode: .never))
-        .frame(height: vertical == .compact ? 190 : 246)
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 4) {
+        VStack(spacing: 5) {
+            TabView(selection: $index) {
                 ForEach(items.indices, id: \.self) { i in
-                    Capsule().fill(.white.opacity(index == i ? 1 : 0.46)).frame(width: index == i ? 20 : 5,height: 5)
+                    Group {
+                        if abs(i - index) <= 1 || (index == items.count - 1 && i == 0) || (index == 0 && i == items.count - 1) {
+                            SpotlightSlide(banner: items[i].banner, item: items[i].series)
+                        } else {
+                            MWTheme.surface
+                        }
+                    }.tag(i)
                 }
-            }.padding(6).background(MWTheme.background.opacity(0.75), in: Capsule()).padding(8)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .simultaneousGesture(TapGesture().onEnded { paused = true })
+            .frame(height: vertical == .compact ? 224 : (horizontal == .regular ? 400 : 340))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            if items.count > 1 {
+                HStack(spacing: 6) {
+                    ForEach(items.indices, id: \.self) { i in
+                        Button {
+                            paused = true
+                            withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { index = i }
+                        } label: {
+                            Capsule().fill(index == i ? MWTheme.purple : MWTheme.muted.opacity(0.45))
+                                .frame(width: index == i ? 19 : 5, height: 5)
+                                .frame(minWidth: 20, minHeight: 28)
+                        }.buttonStyle(.plain).accessibilityLabel("Vitrin \(i + 1)")
+                    }
+                    Button { paused.toggle() } label: {
+                        Image(systemName: paused ? "play.fill" : "pause.fill").font(.caption2)
+                            .frame(width: 32, height: 28)
+                    }.accessibilityLabel(paused ? "Otomatik geçişi başlat" : "Otomatik geçişi durdur")
+                }
+            }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 15,style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 15,style: .continuous).stroke(.white.opacity(0.14)))
-        .padding(.horizontal, 16)
-        .onChange(of: index) { i in
-            if items.indices.contains(i) { withAnimation(reduced ? nil : .easeInOut(duration: 0.2)) { tint = colors[items[i].id] ?? MWTheme.purple } }
-        }
+        .padding(.horizontal, 12)
+        .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in paused = true })
         .onAppear { visible = true }
         .onDisappear { visible = false }
-        .task(id: "\(index)-\(phase)-\(reduced)-\(visible)") {
-            guard visible, phase == .active, !reduced, items.count > 1, !UIAccessibility.isVoiceOverRunning else { return }
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
+        .onChange(of: index) { _ in tint = MWTheme.purple }
+        .task(id: "\(index)-\(phase)-\(reduced)-\(visible)-\(paused)") {
+            guard visible, !paused, phase == .active, !reduced, items.count > 1, !UIAccessibility.isVoiceOverRunning else { return }
+            try? await Task.sleep(nanoseconds: UInt64(settings.interval) * 1_000_000_000)
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.22)) { index = (index + 1) % items.count }
         }
     }
+}
 
-    private func slide(_ item: SeriesCard) -> some View {
+struct SpotlightSlide: View {
+    @EnvironmentObject private var api: ManhweliaAPI
+    let banner: SpotlightBanner
+    let item: SeriesCard
+    var interactive = true
+    var localImage: UIImage? = nil
+    var localLogo: UIImage? = nil
+
+    private var imageURL: URL? { api.url(banner.image.isEmpty ? (item.bannerUrl ?? item.coverUrl) : banner.image) }
+    private var title: String { banner.title.isEmpty ? item.title : banner.title }
+    private var description: String { banner.description.isEmpty ? item.description ?? "" : banner.description }
+    private var alignment: HorizontalAlignment {
+        switch banner.titlePosition { case "center": return .center; case "trailing": return .trailing; default: return .leading }
+    }
+    private var textAlignment: TextAlignment {
+        switch banner.titlePosition { case "center": return .center; case "trailing": return .trailing; default: return .leading }
+    }
+    private var buttonAlignment: Alignment {
+        switch banner.buttonPosition { case "center": return .center; case "trailing": return .trailing; default: return .leading }
+    }
+    private var gradientStart: UnitPoint {
+        switch banner.gradient { case "leading": return .leading; case "trailing": return .trailing; default: return .bottom }
+    }
+    private var gradientEnd: UnitPoint {
+        switch banner.gradient { case "leading": return .trailing; case "trailing": return .leading; default: return .top }
+    }
+    var body: some View {
         GeometryReader { geo in
-            let compact = geo.size.height < 210
-            let coverWidth = min(geo.size.width * 0.38, (geo.size.height - 38) / 1.5)
-            ZStack {
-                if let banner = item.bannerUrl, banner != item.coverUrl {
-                    RemoteArtwork(url: api.url(banner), fallback: api.url(item.coverUrl))
+            let compact = geo.size.height < 260
+            ZStack(alignment: .bottom) {
+                if let localImage {
+                    SpotlightCrop(image: localImage, focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 } else {
-                    (colors[item.id] ?? MWTheme.surface).opacity(0.42)
+                    RemoteArtwork(url: imageURL, fallback: api.url(item.coverUrl), focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 }
-
-                LinearGradient(colors: [MWTheme.background.opacity(0.98), MWTheme.background.opacity(0.85), (colors[item.id] ?? .indigo).opacity(0.48)], startPoint: .leading, endPoint: .trailing)
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: compact ? 5 : 9) {
-                        Text(editor ? "EDİTÖRÜN SEÇİMİ" : "ÖNE ÇIKANLAR")
-                            .font(.caption2.bold()).tracking(1).foregroundStyle(MWTheme.mint)
-                        NavigationLink(value: item) {
-                            Text(item.title).font(.system(size: compact ? 19 : 23, weight: .bold))
-                                .lineLimit(2).minimumScaleFactor(0.72).multilineTextAlignment(.leading)
-                        }.buttonStyle(.plain)
-                        HStack(spacing: 6) {
-                            if let score = item.ratingAvg {
-                                Label(score.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill").foregroundStyle(.yellow)
+                LinearGradient(colors: [Color.black.opacity(banner.shade), Color.black.opacity(banner.shade * 0.7), .clear], startPoint: gradientStart, endPoint: gradientEnd)
+                VStack(alignment: alignment, spacing: compact ? 5 : 7) {
+                    if !banner.tag.isEmpty {
+                        Text(banner.tag.uppercased()).font(.caption2.weight(.heavy)).tracking(1)
+                            .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.52), in: Capsule())
+                    }
+                    if let localLogo {
+                        Image(uiImage: localLogo).resizable().scaledToFit().frame(maxWidth: 150, maxHeight: 36)
+                    } else if !banner.logo.isEmpty {
+                        RemoteArtwork(url: api.url(banner.logo), fit: true).frame(width: 150, height: 36)
+                    }
+                    Text(title).font(.system(size: compact ? min(25, banner.titleSize) : banner.titleSize, weight: .heavy))
+                        .foregroundStyle(Color.spotlightHex(banner.titleColor)).lineLimit(2).minimumScaleFactor(0.74)
+                        .multilineTextAlignment(textAlignment)
+                    HStack(spacing: 7) {
+                        if banner.showRating, let rating = item.ratingAvg {
+                            Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill").foregroundStyle(.yellow)
+                        }
+                        if let kind = item.type, !kind.isEmpty { Text(kind) }
+                        if let status = item.status, !status.isEmpty { Text(status) }
+                        if banner.showChapter, let number = api.latestNumber(item.id) { Text("Bölüm \(number.formatted())") }
+                    }.font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                    if banner.showGenres && !item.topics.isEmpty {
+                        Text(item.topics.prefix(3).joined(separator: " · ")).font(.caption).lineLimit(1)
+                    }
+                    if banner.showDescription && !compact && !description.isEmpty {
+                        Text(description).font(.footnote).lineLimit(2).multilineTextAlignment(textAlignment)
+                    }
+                    HStack(spacing: 7) {
+                        if interactive {
+                            NavigationLink { ShowcaseReader(item: item) } label: { primary }
+                                .buttonStyle(.plain)
+                            if banner.showFavorite { SaveButton(item: item) }
+                            if banner.showDetails {
+                                NavigationLink(value: item) { detailLabel }.buttonStyle(.plain)
                             }
-                            Text(item.topics.prefix(2).joined(separator: " • ")).lineLimit(1)
-                        }.font(.caption2.bold())
-                        if !compact, let summary = item.description, !summary.isEmpty {
-                            Text(summary).font(.footnote).lineLimit(2).foregroundStyle(.white.opacity(0.82))
+                        } else {
+                            primary
+                            if banner.showFavorite { Image(systemName: "bookmark").frame(width: 44,height: 44).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 9)) }
+                            if banner.showDetails { detailLabel }
                         }
-                        HStack(spacing: 5) {
-                            NavigationLink { ShowcaseReader(item: item) } label: {
-                                Label("Hemen Oku", systemImage: "play.fill")
-                                    .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                                    .frame(maxWidth: 135, minHeight: 42)
-                                    .background(MWTheme.accent, in: Capsule())
-                            }.buttonStyle(.plain)
-                            SaveButton(item: item)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    NavigationLink(value: item) {
-                        RemoteArtwork(url: api.url(item.coverUrl), trimCoverBars: true) { color in
-                            colors[item.id] = color
-                            if items.indices.contains(index), items[index].id == item.id { tint = color }
-                        }
-                        .frame(width: coverWidth, height: coverWidth * 1.5)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.22)))
-
-                    }.buttonStyle(.plain).accessibilityLabel(item.title)
-                }.foregroundStyle(.white).padding(.horizontal, 14)
-            }.frame(width: geo.size.width, height: geo.size.height).clipped()
+                    }.frame(maxWidth: .infinity, alignment: buttonAlignment)
+                }
+                .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: banner.titlePosition == "leading" ? .leading : (banner.titlePosition == "trailing" ? .trailing : .center))
+                .padding(12)
+            }.frame(width: geo.size.width,height: geo.size.height).clipped()
         }
+    }
+    private var primary: some View {
+        Label(banner.buttonText, systemImage: "play.fill").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.72)
+            .padding(.horizontal, 12).frame(height: 44)
+            .background(Color.spotlightHex(banner.accent, fallback: MWTheme.purple), in: RoundedRectangle(cornerRadius: 9))
+    }
+    private var detailLabel: some View {
+        Label("Seri hakkında", systemImage: "info.circle").font(.caption.bold()).lineLimit(1)
+            .minimumScaleFactor(0.65).padding(.horizontal, 9).frame(height: 44)
+            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+struct SpotlightCrop: View {
+    let image: UIImage
+    let focusX: Double
+    let focusY: Double
+    let zoom: Double
+    var body: some View {
+        GeometryReader { geo in
+            let ratio = image.size.width / max(1,image.size.height)
+            let width = max(geo.size.width, geo.size.height * ratio) * CGFloat(zoom)
+            let height = width / max(0.01,ratio)
+            Image(uiImage: image).resizable().frame(width: width, height: height)
+                .position(x: geo.size.width / 2 + CGFloat(0.5-focusX)*(width-geo.size.width), y: geo.size.height / 2 + CGFloat(0.5-focusY)*(height-geo.size.height))
+        }.clipped()
     }
 }
 

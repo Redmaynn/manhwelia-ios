@@ -7,6 +7,8 @@ struct HomeView: View {
     @State private var error: String?
     @State private var history: [ReadingHistoryItem] = []
     @State private var artworkColor = MWTheme.purple
+    @State private var spotlight: SpotlightConfiguration?
+    @State private var spotlightSeries: [SeriesCard] = []
     @State private var showAllUpdates = false
     @Environment(\.horizontalSizeClass) private var horizontalSize
 
@@ -27,8 +29,16 @@ struct HomeView: View {
                     ArtworkSkeleton().frame(height: 246).padding(.horizontal)
                     HStack { ForEach(0..<3) { _ in ArtworkSkeleton().frame(height: 160) } }.padding(.horizontal)
                 }
-                if let items = data?.featured, !items.isEmpty {
-                    Showcase(items: items, editor: data?.editorsPicks?.isEmpty == false, tint: $artworkColor).id(items.map(\.id))
+                if api.canManageSpotlight {
+                    NavigationLink { SpotlightStudio() } label: {
+                        Label("Vitrini düzenle", systemImage: "slider.horizontal.3").font(.caption.bold())
+                            .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 18)
+                    }.buttonStyle(.plain)
+                }
+                let items = spotlightItems
+                if !items.isEmpty {
+                    Showcase(items: items, settings: spotlight?.settings ?? SpotlightSettings(), tint: $artworkColor)
+                        .id(items.map { $0.banner.id }.joined(separator: ",") + String(spotlight?.revision ?? 0))
                 }
                 if !history.isEmpty { resumeShelf }
                 if let data {
@@ -57,9 +67,9 @@ struct HomeView: View {
         .background(LinearGradient(colors: [artworkColor.opacity(0.19), MWTheme.background, MWTheme.background], startPoint: .topLeading, endPoint: .bottom).background(MWTheme.background).ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .toolbar(.hidden, for: .navigationBar)
-        .refreshable { api.refreshCatalog(); await load() }
-        .task { if data == nil { await load() } }
-        .onAppear { history = api.localHistory() }
+        .refreshable { api.refreshCatalog(); await load(); await loadSpotlight(force: true) }
+        .task { if data == nil { await load() }; await loadSpotlight() }
+        .onAppear { history = api.localHistory(); Task { await loadSpotlight() } }
     }
 
     private func updates(_ items: [SeriesCard]) -> some View {
@@ -143,6 +153,23 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    private var spotlightItems: [(banner: SpotlightBanner, series: SeriesCard)] {
+        if let spotlight, spotlight.configured {
+            return spotlight.items.compactMap { banner in
+                guard let series = spotlightSeries.first(where: { Int($0.id) == banner.seriesId }) else { return nil }
+                return (banner, series)
+            }
+        }
+        return (data?.featured ?? []).map { (SpotlightBanner.fallback($0,editor: data?.editorsPicks?.isEmpty == false),$0) }
+    }
+    private func loadSpotlight(force: Bool = false) async {
+        do {
+            let config = try await api.publicSpotlight(force: force)
+            spotlightSeries = try await api.discover()
+            spotlight = config
+        } catch { }
     }
 
     private func load() async {

@@ -110,6 +110,9 @@ struct RemoteArtwork: View {
     var fallback: URL? = nil
     var fit = false
     var trimCoverBars = false
+    var focusX = 0.5
+    var focusY = 0.5
+    var zoom = 1.0
     var onColor: ((Color) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @State private var image: UIImage?
@@ -121,10 +124,11 @@ struct RemoteArtwork: View {
             if let image {
                 ZStack {
                     if fit { MWTheme.surface }
-                    Image(uiImage: image).resizable()
-                    .aspectRatio(image.size.width / max(1, image.size.height), contentMode: fit ? .fit : .fill)
-                    .frame(width: geo.size.width, height: geo.size.height).clipped()
-                    .transition(.opacity)
+                    if fit {
+                        Image(uiImage: image).resizable().scaledToFit().frame(width: geo.size.width, height: geo.size.height)
+                    } else {
+                        SpotlightCrop(image: image, focusX: focusX, focusY: focusY, zoom: zoom)
+                    }
                 }
             } else if failed || url == nil {
                 ZStack {

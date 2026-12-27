@@ -111,6 +111,15 @@ struct AccountView: View {
                         }
                     }.padding(16).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
+                if api.canManageSpotlight {
+                    NavigationLink { SpotlightStudio() } label: {
+                        HStack {
+                            Label("Manhwelia Studio", systemImage: "sparkles.tv")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }.frame(maxWidth: .infinity, minHeight: 44).padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Uygulama ayarları").font(.headline)
                     Button { showReadingSettings = true } label: {

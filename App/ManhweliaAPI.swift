@@ -24,6 +24,9 @@ final class ManhweliaAPI: ObservableObject {
     @Published private(set) var authCapabilities: AuthCapabilities?
     @Published private(set) var favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: "mw-favorites") ?? [])
     @Published private(set) var offlineCatalog = false
+    @Published private(set) var canManageSpotlight = false
+    private var spotlightCache: (date: Date, value: SpotlightConfiguration)?
+    private var spotlightRequest: Task<SpotlightConfiguration, Error>?
 
     private let session: URLSession
     private let decoder = JSONDecoder()
@@ -90,10 +93,12 @@ final class ManhweliaAPI: ObservableObject {
             user = response.user
             csrfToken = response.csrfToken
             authCapabilities = response.authCapabilities
+            await checkSpotlightAccess()
         } catch {
             user = nil
             csrfToken = nil
             authCapabilities = nil
+            canManageSpotlight = false
         }
     }
 
@@ -105,7 +110,7 @@ final class ManhweliaAPI: ObservableObject {
         if response.requiresTwoFactor == true { return false }
         csrfToken = response.csrfToken
         user = response.user
-        if user == nil { await loadSession() }
+        if user == nil { await loadSession() } else { await checkSpotlightAccess() }
         return user != nil
     }
 
@@ -124,6 +129,7 @@ final class ManhweliaAPI: ObservableObject {
             HTTPCookieStorage.shared.deleteCookie($0)
         }
         user = nil
+        canManageSpotlight = false
         csrfToken = nil
     }
 
@@ -331,6 +337,55 @@ final class ManhweliaAPI: ObservableObject {
     func saveProgress(seriesId: String, chapterId: String, page: Int, pageCount: Int) async {
         UserDefaults.standard.set(page, forKey: "mw-page-\(chapterId)")
         UserDefaults.standard.set(pageCount, forKey: "mw-count-\(chapterId)")
+    }
+
+    func checkSpotlightAccess() async {
+        canManageSpotlight = false
+        guard user?.role == "founder", user?.id == "1" else { return }
+        if let result: SpotlightCapability = try? await request("/api/admin/spotlight?capability=1") {
+            canManageSpotlight = result.allowed && user?.id == "1" && user?.role == "founder"
+        }
+    }
+
+    func publicSpotlight(force: Bool = false) async throws -> SpotlightConfiguration {
+        if !force, let cached = spotlightCache, Date().timeIntervalSince(cached.date) < 60 { return cached.value }
+        if let pending = spotlightRequest { return try await pending.value }
+        let task = Task<SpotlightConfiguration, Error> { try await request("/api/spotlight?platform=mobile") }
+        spotlightRequest = task
+        defer { spotlightRequest = nil }
+        let result = try await task.value
+        spotlightCache = (Date(), result)
+        return result
+    }
+
+    func studioSpotlight() async throws -> SpotlightConfiguration {
+        try await request("/api/admin/spotlight")
+    }
+
+    func changeSpotlight(_ mutation: SpotlightMutation) async throws -> SpotlightConfiguration {
+        guard canManageSpotlight else { throw ManhweliaError.server("Founder erişimi gerekli.") }
+        let data = try JSONEncoder().encode(mutation)
+        guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ManhweliaError.invalidURL }
+        let updated: SpotlightConfiguration = try await request("/api/admin/spotlight", method: "PATCH", body: body)
+        spotlightCache = nil
+        return updated
+    }
+
+    func uploadSpotlight(_ bytes: Data) async throws -> String {
+        guard canManageSpotlight, !bytes.isEmpty, bytes.count <= 8 * 1024 * 1024 else { throw ManhweliaError.server("Geçersiz yükleme.") }
+        guard let url = URL(string: "/api/admin/spotlight?upload=1", relativeTo: Self.origin)?.absoluteURL else { throw ManhweliaError.invalidURL }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.setValue(Self.origin.absoluteString, forHTTPHeaderField: "Origin")
+        if let csrfToken { req.setValue(csrfToken, forHTTPHeaderField: "X-CSRF-Token") }
+        req.httpBody = bytes
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let message = (try? decoder.decode(ActionMessage.self, from: data).message) ?? "Görsel yüklenemedi."
+            throw ManhweliaError.server(message)
+        }
+        return try decoder.decode(SpotlightUpload.self, from: data).url
     }
 
     private func request<T: Decodable>(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> T {
