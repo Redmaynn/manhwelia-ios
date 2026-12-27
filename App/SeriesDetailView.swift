@@ -3,6 +3,7 @@ import SwiftUI
 struct SeriesDetailView: View {
     @EnvironmentObject private var api: ManhweliaAPI
     let series: SeriesCard
+    @State private var expandedCover = false
     @State private var detail: SeriesDetail?
     @State private var loading = true
     @State private var error: String?
@@ -86,6 +87,23 @@ struct SeriesDetailView: View {
             LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
                 CoverView(path: series.coverUrl,width: 132).shadow(radius: 10)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption).padding(7).background(.black.opacity(0.65), in: Circle()).padding(6)
+                    }
+                    .onTapGesture { expandedCover = true }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel("Kapağı büyüt")
+                    .fullScreenCover(isPresented: $expandedCover) {
+                        ZStack(alignment: .topTrailing) {
+                            Color.black.ignoresSafeArea()
+                            RemoteArtwork(url: api.url(series.coverUrl), fit: true)
+                                .padding(.vertical, 48)
+                            Button { expandedCover = false } label: {
+                                Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(.white).padding()
+                            }.accessibilityLabel("Kapat")
+                        }
+                    }
                 VStack(alignment: .leading,spacing: 8) {
                     if let status = series.status { Text(status).font(.caption.bold()).foregroundStyle(MWTheme.mint) }
                     Text(series.title).font(.system(size: 23,weight: .semibold)).minimumScaleFactor(0.8).lineLimit(4)

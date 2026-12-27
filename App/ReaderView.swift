@@ -21,6 +21,10 @@ struct ReaderView: View {
     @State private var showSettings = false
     @State private var showChapters = false
     @State private var restoring = false
+    @AppStorage("mw_reading_dim") private var dim = 0.0
+    @State private var previewPage: Double?
+    @State private var jumpID = UUID()
+    @State private var bookmark = 0
     @State private var chapterFilter = ""
 
     private var readerBackground: Color {
@@ -45,12 +49,13 @@ struct ReaderView: View {
                 }.padding(24)
             }
         }
+        .overlay { Color.black.opacity(dim).allowsHitTesting(false) }
         .toolbar(showControls ? .visible : .hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showControls, let reader = data {
                 VStack(spacing: 0) {
-                    ProgressView(value: Double(currentPage), total: Double(max(1,images.count))).tint(MWTheme.mint)
+                    readingStrip(reader)
                     HStack {
                         Button { openChapter(reader.prevChapter) } label: {
                             Image(systemName: "backward.end.fill").frame(width: 44,height: 44)
@@ -65,7 +70,7 @@ struct ReaderView: View {
                             Image(systemName: "forward.end.fill").frame(width: 44,height: 44)
                         }.disabled(reader.nextChapter == nil).accessibilityLabel("Sonraki bölüm")
                     }.padding(.horizontal,12)
-                }.background(MWTheme.background)
+                }.background(.ultraThinMaterial)
             }
         }
         .sheet(isPresented: $showChapters) {
@@ -102,8 +107,8 @@ struct ReaderView: View {
         .sheet(isPresented: $showComments) { CommentsView(targetType: "chapter", targetId: data?.chapter.id ?? chapter.id) }
         .sheet(isPresented: $showSettings) {
             ReaderSettingsView(api: api, layout: $layout, direction: $direction, autoScroll: $autoScroll,
-                               speed: $autoScrollSpeed, background: $bgChoice, gap: $pageGap)
-                .presentationDetents([.medium])
+                               speed: $autoScrollSpeed, background: $bgChoice, gap: $pageGap, dim: $dim)
+                .presentationDetents([.medium, .large])
         }
         .task(id: activeSlug) { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) }
         .task(id: "\(data?.chapter.id ?? "")-\(currentPage)") {
@@ -113,6 +118,47 @@ struct ReaderView: View {
             let nearby = images.filter { $0.pageOrder > currentPage && $0.pageOrder <= currentPage + 2 }.compactMap { api.url($0.url) }
             await ArtworkCache.shared.prefetchPublicPages(nearby)
         }
+    }
+
+    private func readingStrip(_ reader: ReaderPayload) -> some View {
+        let page = Int(previewPage ?? Double(currentPage))
+        let key = "mw-bookmark-" + reader.chapter.id
+        return HStack(spacing: 12) {
+            Menu {
+                Button("Sayfa \(currentPage) için yer imi koy") {
+                    bookmark = currentPage
+                    UserDefaults.standard.set(bookmark, forKey: key)
+                }
+                if bookmark > 0 {
+                    Button("Sayfa \(bookmark) konumuna git") { jump(to: bookmark) }
+                    Button("Yer imini kaldır", role: .destructive) {
+                        bookmark = 0
+                        UserDefaults.standard.removeObject(forKey: key)
+                    }
+                }
+            } label: {
+                Image(systemName: bookmark > 0 ? "bookmark.fill" : "bookmark")
+                    .foregroundStyle(MWTheme.mint).frame(width: 40, height: 44)
+            }.accessibilityLabel("Yer imi")
+            Slider(value: Binding(
+                get: { previewPage ?? Double(currentPage) },
+                set: { previewPage = $0 }
+            ), in: 1...Double(max(2, images.count)), step: 1, onEditingChanged: { editing in
+                if !editing, let target = previewPage {
+                    previewPage = nil
+                    jump(to: Int(target))
+                }
+            }).disabled(images.count < 2).tint(MWTheme.mint).accessibilityLabel("Sayfaya git")
+            Text(previewPage == nil ? "\(100 * page / max(1, images.count))%" : "s. \(page)")
+                .font(.caption.bold().monospacedDigit()).frame(minWidth: 44)
+        }.padding(.horizontal, 12)
+    }
+
+    private func jump(to page: Int) {
+        guard !images.isEmpty else { return }
+        restoring = layout == "vertical"
+        scheduleProgress(page: min(images.count, max(1, page)), count: images.count)
+        jumpID = UUID()
     }
 
     @ViewBuilder
@@ -142,11 +188,11 @@ struct ReaderView: View {
                 scheduleProgress(page: visible, count: images.count)
             }
             .onTapGesture { showControls.toggle() }
-            .task(id: reader.chapter.id) {
+            .task(id: jumpID) {
                 let target = currentPage
                 restoring = true
                 defer { restoring = false }
-                if target > 1, let page = images.first(where: { $0.pageOrder == target }) {
+                if let page = images.first(where: { $0.pageOrder == target }) {
                     await Task.yield()
                     guard !Task.isCancelled else { return }
                     proxy.scrollTo(page.id, anchor: .top)
@@ -159,7 +205,7 @@ struct ReaderView: View {
                     let delay = UInt64(max(1.0, 8.0 - autoScrollSpeed) * 1_000_000_000)
                     try? await Task.sleep(nanoseconds: delay)
                     if Task.isCancelled { break }
-                    if showSettings || showComments || showChapters || currentPage == images.count { continue }
+                    if restoring || previewPage != nil || showSettings || showComments || showChapters || currentPage == images.count { continue }
                     let next = min(images.count, max(currentPage + 1, 1))
                     if let target = images.first(where: { $0.pageOrder == next }) { withAnimation(.linear(duration: 0.4)) { proxy.scrollTo(target.id, anchor: .top) } }
                 }
@@ -183,6 +229,13 @@ struct ReaderView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
                 .onAppear { scheduleProgress(page: currentPage, count: images.count) }
             }.onTapGesture { showControls.toggle() }
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 32).onEnded { gesture in
+                let delta = gesture.translation
+                guard abs(delta.width) > abs(delta.height) * 1.5 else { return }
+                let forward = direction == "rtl" ? delta.width > 0 : delta.width < 0
+                stepPage(forward ? 1 : -1, reader: reader)
+            })
             if showControls { pageControls(reader) }
         }
     }
@@ -231,6 +284,9 @@ struct ReaderView: View {
             }
             let response = try await api.reader(seriesSlug: series.slug, chapterSlug: slug)
             try Task.checkCancellation()
+            previewPage = nil
+            bookmark = UserDefaults.standard.integer(forKey: "mw-bookmark-" + response.chapter.id)
+            if bookmark > response.images.count { bookmark = 0 }
             data = response
             restoring = layout == "vertical"
             scheduleProgress(page: min(images.count,max(1,response.savedProgress?.lastPage ?? 1)),count: images.count)
@@ -297,6 +353,7 @@ private struct ReaderSettingsView: View {
     @Binding var speed: Double
     @Binding var background: String
     @Binding var gap: Double
+    @Binding var dim: Double
 
     var body: some View {
         NavigationStack {
@@ -311,6 +368,10 @@ private struct ReaderSettingsView: View {
                     Toggle("Otomatik kaydırma", isOn: $autoScroll)
                     if autoScroll { VStack(alignment: .leading) { Text("Hız \(Int(speed))"); Slider(value: $speed, in: 1...7, step: 1) } }
                     VStack(alignment: .leading) { Text("Sayfa aralığı \(Int(gap))"); Slider(value: $gap, in: 0...20, step: 2) }
+                }
+                VStack(alignment: .leading) {
+                    Label("Karartma %\(Int(dim * 100))", systemImage: "moon.stars")
+                    Slider(value: $dim, in: 0...0.65, step: 0.05).tint(MWTheme.purple)
                 }
                 Picker("Arka plan", selection: $background) { Text("Koyu mor").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
             }

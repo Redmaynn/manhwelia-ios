@@ -93,9 +93,13 @@ struct RemoteArtwork: View {
     var body: some View {
         GeometryReader { geo in
             if let image {
-                Image(uiImage: image).resizable()
-                    .aspectRatio(contentMode: fit ? .fit : .fill)
+                ZStack {
+                    if fit { LinearGradient(colors: [MWTheme.surface, MWTheme.background], startPoint: .top, endPoint: .bottom) }
+                    Image(uiImage: image).resizable()
+                    .aspectRatio(image.size.width / max(1, image.size.height), contentMode: fit ? .fit : .fill)
+                    .padding(fit ? 3 : 0)
                     .frame(width: geo.size.width, height: geo.size.height).clipped()
+                }
             } else if failed || url == nil {
                 ZStack {
                     MWTheme.surface
