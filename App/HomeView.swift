@@ -19,6 +19,9 @@ struct HomeView: View {
                             .background(.thinMaterial, in: Circle())
                     }.accessibilityLabel("Seri ara")
                 }.padding(.horizontal,18)
+                if api.offlineCatalog {
+                    Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(.caption).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
+                }
                 if let error {
                     HStack {
                         Text(error).font(.footnote)
@@ -27,7 +30,7 @@ struct HomeView: View {
                     }.padding().background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal)
                 }
                 if loading && data == nil {
-                    ArtworkSkeleton().frame(height: 410).padding(.horizontal)
+                    ArtworkSkeleton().frame(height: 300).padding(.horizontal)
                     HStack { ForEach(0..<3) { _ in ArtworkSkeleton().frame(height: 160) } }.padding(.horizontal)
                 }
                 if let items = data?.featured, !items.isEmpty {
@@ -37,6 +40,7 @@ struct HomeView: View {
                 if let data {
                     let latest = data.latest ?? []
                     if !latest.isEmpty { updates(latest) }
+                    shelf("Editörün seçimi", items: data.editorsPicks ?? [])
                     shelf("Sana özel", items: api.recommendations())
                     if let popular = data.popular, popular.count > 1 { shelf("Popüler seriler", items: popular) }
                     shelf("Yeni eklenenler", items: Array((data.newSeries ?? []).prefix(6)))
@@ -76,6 +80,7 @@ struct HomeView: View {
                             .frame(width: 32,height: 32).background(MWTheme.surface,in: Circle())
                     }
                 }.buttonStyle(.plain)
+                    .padding(10).background(MWTheme.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
             }
         }.padding(.horizontal,18)
     }

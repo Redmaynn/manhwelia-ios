@@ -90,7 +90,7 @@ struct Showcase: View {
                 slide(items[i]).tag(i)
             }
         }.tabViewStyle(.page(indexDisplayMode: .never))
-        .frame(height: vertical == .compact ? 295 : 420)
+        .frame(height: vertical == .compact ? 235 : 300)
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 4) {
                 ForEach(items.indices, id: \.self) { i in
@@ -114,31 +114,36 @@ struct Showcase: View {
 
     private func slide(_ item: SeriesCard) -> some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteArtwork(url: api.url(item.bannerUrl ?? item.coverUrl), fallback: api.url(item.coverUrl)) { color in
+            if let banner = item.bannerUrl, banner != item.coverUrl {
+                RemoteArtwork(url: api.url(banner))
+            } else {
+                LinearGradient(colors: [MWTheme.surface, MWTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            LinearGradient(colors: [MWTheme.background.opacity(0.35), MWTheme.background.opacity(0.88)], startPoint: .top, endPoint: .bottom)
+            HStack(alignment: .center, spacing: 15) {
+                RemoteArtwork(url: api.url(item.coverUrl), fit: true) { color in
                 colors[item.id] = color
                 if items.indices.contains(index), items[index].id == item.id { tint = color }
-            }
-            LinearGradient(stops: [.init(color: .black.opacity(0.28), location: 0),
-                                   .init(color: .clear, location: 0.3),
-                                   .init(color: MWTheme.background.opacity(0.8), location: 0.72),
-                                   .init(color: MWTheme.background, location: 1)], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 12) {
-                if vertical != .compact {
-                    CoverView(path: item.coverUrl, width: 134)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.18)))
-                        .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
-                }
+                }.frame(width: vertical == .compact ? 94 : 118, height: vertical == .compact ? 141 : 177)
+                    .background(MWTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 9) {
                 Text(item.topics.prefix(3).joined(separator: "  •  ")).font(.caption.bold()).foregroundStyle(MWTheme.mint)
-                Text(item.title).font(.system(size: 29,weight: .black,design: .rounded))
-                    .tracking(-0.7).lineLimit(2).minimumScaleFactor(0.75).shadow(radius: 4)
-                HStack(spacing: 12) {
+                    .lineLimit(2)
+                Text(item.title).font(.system(size: 22,weight: .semibold))
+                    .lineLimit(3).minimumScaleFactor(0.8)
+                if let number = api.latestNumber(item.id) {
+                    Text("Bölüm \(number.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
+                }
+                HStack(spacing: 8) {
                     NavigationLink(value: item) {
-                        Label("Seriyi incele", systemImage: "book.fill").font(.subheadline.bold())
-                            .padding(.horizontal,20).frame(height: 46).background(MWTheme.accent, in: Capsule())
+                        Label("İncele", systemImage: "book.fill").font(.caption.bold())
+                            .padding(.horizontal,12).frame(height: 42).background(MWTheme.accent, in: RoundedRectangle(cornerRadius: 10))
                     }.buttonStyle(.plain)
                     SaveButton(item: item)
                 }
-            }.padding(18)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(16).padding(.top, 28)
         }.overlay(alignment: .topLeading) {
             Label("VİTRİN", systemImage: "sparkles").font(.caption2.bold()).tracking(1.2)
                 .padding(8).background(.black.opacity(0.52), in: Capsule()).padding(12)

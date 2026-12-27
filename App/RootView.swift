@@ -16,11 +16,11 @@ struct RootView: View {
             NavigationStack { HomeView() }
                 .tabItem { Label("Ana sayfa", systemImage: "house.fill") }
             NavigationStack { CatalogView() }
-                .tabItem { Label("Keşfet", systemImage: "safari.fill") }
+                .tabItem { Label("Keşfet", systemImage: "magnifyingglass") }
             NavigationStack { SavedLibraryView() }
-                .tabItem { Label("Kütüphane", systemImage: "books.vertical.fill") }
+                .tabItem { Label("Kütüphane", systemImage: "books.vertical") }
             NavigationStack { AccountView() }
-                .tabItem { Label("Hesap", systemImage: "person.crop.circle.fill") }
+                .tabItem { Label("Hesap", systemImage: "person.crop.circle") }
         }
         .tint(MWTheme.purple)
         .toolbarBackground(MWTheme.surface, for: .tabBar)

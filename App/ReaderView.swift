@@ -10,7 +10,7 @@ struct ReaderView: View {
     @AppStorage("mw_reader_auto_scroll") private var autoScroll = false
     @AppStorage("mw_reader_speed") private var autoScrollSpeed = 3.0
     @AppStorage("mw_reader_bg") private var bgChoice = "dark"
-    @AppStorage("mw_reader_gap") private var pageGap = 2.0
+    @AppStorage("mw_reader_gap") private var pageGap = 0.0
     @State private var data: ReaderPayload?
     @State private var loading = true
     @State private var error: String?
@@ -106,6 +106,13 @@ struct ReaderView: View {
                 .presentationDetents([.medium])
         }
         .task(id: activeSlug) { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) }
+        .task(id: "\(data?.chapter.id ?? "")-\(currentPage)") {
+            guard data != nil, !restoring else { return }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            let nearby = images.filter { $0.pageOrder > currentPage && $0.pageOrder <= currentPage + 2 }.compactMap { api.url($0.url) }
+            await ArtworkCache.shared.prefetchPublicPages(nearby)
+        }
     }
 
     @ViewBuilder
@@ -114,7 +121,7 @@ struct ReaderView: View {
             ScrollView {
                 LazyVStack(spacing: CGFloat(pageGap)) {
                     ForEach(images) { page in
-                        ReaderImage(url: api.url(page.url), page: page.pageOrder)
+                        ReaderImage(url: api.url(page.url), page: page.pageOrder, active: abs(page.pageOrder - currentPage) <= 2)
                             .id(page.id)
                             .background(GeometryReader { box in
                                 Color.clear.preference(key: PageFrames.self, value: [page.pageOrder: box.frame(in: .named("reading"))])
@@ -223,18 +230,20 @@ struct ReaderView: View {
                 bgChoice = saved.bgColor == "#000000" ? "black" : (saved.bgColor == "#F4F4F5" ? "paper" : "dark")
             }
             let response = try await api.reader(seriesSlug: series.slug, chapterSlug: slug)
+            try Task.checkCancellation()
             data = response
             restoring = layout == "vertical"
             scheduleProgress(page: min(images.count,max(1,response.savedProgress?.lastPage ?? 1)),count: images.count)
-        } catch { self.error = error.localizedDescription }
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         loading = false
     }
 
     private func scheduleProgress(page: Int, count: Int) {
         guard let id = data?.chapter.id else { return }
         currentPage = page
-        UserDefaults.standard.set(page, forKey: "mw-page-\(id)")
-        UserDefaults.standard.set(count, forKey: "mw-count-\(id)")
+        let defaults = UserDefaults.standard
+        if defaults.integer(forKey: "mw-page-\(id)") != page { defaults.set(page, forKey: "mw-page-\(id)") }
+        if defaults.integer(forKey: "mw-count-\(id)") != count { defaults.set(count, forKey: "mw-count-\(id)") }
     }
 }
 
@@ -248,7 +257,9 @@ private struct PageFrames: PreferenceKey {
 private struct ReaderImage: View {
     let url: URL?
     let page: Int
+    var active = true
     @State private var image: UIImage?
+    @State private var aspect: CGFloat?
     @State private var failed = false
     @State private var retry = 0
     var body: some View {
@@ -258,17 +269,22 @@ private struct ReaderImage: View {
                 Button { retry += 1 } label: {
                     Label("Sayfa \(page) · Yeniden dene", systemImage: "arrow.clockwise")
                 }.foregroundStyle(MWTheme.muted).frame(maxWidth: .infinity).frame(minHeight: 240)
-            } else { ArtworkSkeleton().frame(height: 300) }
+            } else if let aspect { ArtworkSkeleton().aspectRatio(aspect, contentMode: .fit) }
+            else { ArtworkSkeleton().frame(height: 300) }
         }
-        .task(id: "\(url?.absoluteString ?? "")-\(retry)") {
+        .task(id: "\(url?.absoluteString ?? "")-\(retry)-\(active)") {
             image = nil
             failed = false
-            guard let url else { return }
+            guard active, let url else { return }
             do {
                 let result = try await ArtworkCache.shared.image(from: url)
-                if !Task.isCancelled { image = result }
+                if !Task.isCancelled {
+                    if result.size.height > 0 { aspect = result.size.width / result.size.height }
+                    image = result
+                }
             } catch { if !Task.isCancelled { failed = true } }
         }
+        .onDisappear { image = nil }
     }
 }
 

@@ -78,18 +78,21 @@ struct SeriesDetailView: View {
 
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteArtwork(url: api.url(series.bannerUrl ?? series.coverUrl), fallback: api.url(series.coverUrl))
-                .blur(radius: series.bannerUrl == nil ? 7 : 0)
+            if let banner = series.bannerUrl, banner != series.coverUrl {
+                RemoteArtwork(url: api.url(banner))
+            } else {
+                LinearGradient(colors: [MWTheme.surface, MWTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
             LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
                 CoverView(path: series.coverUrl,width: 132).shadow(radius: 10)
                 VStack(alignment: .leading,spacing: 8) {
                     if let status = series.status { Text(status).font(.caption.bold()).foregroundStyle(MWTheme.mint) }
-                    Text(series.title).font(.system(size: 23,weight: .heavy,design: .rounded)).minimumScaleFactor(0.7).lineLimit(4)
+                    Text(series.title).font(.system(size: 23,weight: .semibold)).minimumScaleFactor(0.8).lineLimit(4)
                     Text(series.topics.prefix(3).joined(separator: " • ")).font(.caption).foregroundStyle(MWTheme.muted)
                 }
             }.padding(14)
-        }.frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 16))
+        }.frame(height: 250).clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private var actions: some View {
@@ -133,14 +136,14 @@ struct SeriesDetailView: View {
                 ForEach(matches) { chapter in
                     NavigationLink { ReaderView(series: series, chapter: chapter) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: chapter.id == resumeID ? "play.fill" : "book")
-                                .foregroundStyle(chapter.id == resumeID ? MWTheme.mint : MWTheme.purple)
+                            Image(systemName: api.progressFraction(for: chapter.id) >= 1 ? "checkmark.circle.fill" : (chapter.id == resumeID ? "play.fill" : "book"))
+                                .foregroundStyle(api.progressFraction(for: chapter.id) >= 1 || chapter.id == resumeID ? MWTheme.mint : MWTheme.purple)
                                 .frame(width: 38,height: 38).background(MWTheme.surface,in: Circle())
                             VStack(alignment: .leading,spacing: 5) {
                                 Text(chapter.label).font(.subheadline.bold()).lineLimit(1)
                                 if api.progress(for: chapter.id) > 0 {
                                     ProgressView(value: api.progressFraction(for: chapter.id)).tint(MWTheme.mint)
-                                    Text("Sayfa \(api.progress(for: chapter.id))").font(.caption2).foregroundStyle(MWTheme.muted)
+                                    Text(api.progressFraction(for: chapter.id) >= 1 ? "Son sayfaya ulaşıldı" : "Sayfa \(api.progress(for: chapter.id))").font(.caption2).foregroundStyle(MWTheme.muted)
                                 }
                             }
                             Spacer()

@@ -2,12 +2,13 @@ import SwiftUI
 import UIKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import ImageIO
 
 @MainActor
 final class ArtworkCache {
     static let shared = ArtworkCache()
-    private var pending: [URL: Task<UIImage, Error>] = [:]
-    private let images = NSCache<NSURL, UIImage>()
+    private var pending: [String: Task<UIImage, Error>] = [:]
+    private let images = NSCache<NSString, UIImage>()
     private let cdnSession: URLSession
     private let privateSession: URLSession
 
@@ -37,25 +38,43 @@ final class ArtworkCache {
         return url.host == "manhwelia.com" && ["/uploads/covers/", "/kapaklar/"].contains { url.path.hasPrefix($0) }
     }
 
-    func image(from url: URL) async throws -> UIImage {
-        guard publicArtwork(url) else { return try await download(url) }
-        if let cached = images.object(forKey: url as NSURL) { return cached }
-        if let task = pending[url] { return try await task.value }
-        let task = Task { try await self.download(url) }
-        pending[url] = task
-        defer { pending[url] = nil }
+    func image(from url: URL, thumbnail: Bool = false) async throws -> UIImage {
+        guard publicArtwork(url) else { return try await download(url, thumbnail: thumbnail) }
+        let key = url.absoluteString + (thumbnail ? "|thumbnail" : "|original")
+        if let cached = images.object(forKey: key as NSString) { return cached }
+        if let task = pending[key] { return try await task.value }
+        let task = Task { try await self.download(url, thumbnail: thumbnail) }
+        pending[key] = task
+        defer { pending[key] = nil }
         return try await task.value
     }
 
-    private func download(_ url: URL) async throws -> UIImage {
+    func prefetchPublicPages(_ urls: [URL]) async {
+        for url in urls.prefix(2) where publicArtwork(url) {
+            guard !Task.isCancelled else { return }
+            _ = try? await image(from: url)
+        }
+    }
+
+    private func download(_ url: URL, thumbnail: Bool) async throws -> UIImage {
         let isPublic = publicArtwork(url)
         let (data, response) = try await (isPublic ? cdnSession : privateSession).data(from: url)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let image = UIImage(data: data) else { throw URLError(.cannotDecodeContentData) }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        let image: UIImage?
+        if thumbnail, let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1200
+           ] as CFDictionary) {
+            image = UIImage(cgImage: decoded)
+        } else { image = UIImage(data: data) }
+        guard let image else { throw URLError(.cannotDecodeContentData) }
         let cacheControl = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased() ?? ""
         if isPublic, let finalURL = http.url, publicArtwork(finalURL), !cacheControl.contains("no-store") && !cacheControl.contains("private") && !cacheControl.contains("no-cache") {
-            let cost = Int(image.size.width * image.size.height * 4)
-            if cost < 24 * 1024 * 1024 { images.setObject(image, forKey: url as NSURL, cost: cost) }
+            let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? Int(image.size.width * image.size.height * 4)
+            let key = url.absoluteString + (thumbnail ? "|thumbnail" : "|original")
+            if cost < 24 * 1024 * 1024 { images.setObject(image, forKey: key as NSString, cost: cost) }
         }
         return image
     }
@@ -96,10 +115,10 @@ struct RemoteArtwork: View {
             guard let url else { return }
             do {
                 let result: UIImage
-                do { result = try await ArtworkCache.shared.image(from: url) }
+                do { result = try await ArtworkCache.shared.image(from: url, thumbnail: true) }
                 catch {
                     guard !Task.isCancelled, let fallback, fallback != url else { throw error }
-                    result = try await ArtworkCache.shared.image(from: fallback)
+                    result = try await ArtworkCache.shared.image(from: fallback, thumbnail: true)
                 }
                 guard !Task.isCancelled else { return }
                 image = result
@@ -123,14 +142,9 @@ struct RemoteArtwork: View {
 }
 
 struct ArtworkSkeleton: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var glowing = false
     var body: some View {
         RoundedRectangle(cornerRadius: 10)
-            .fill(MWTheme.surface.opacity(glowing ? 0.55 : 1))
-            .onAppear {
-                if !reduceMotion { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { glowing = true } }
-            }
+            .fill(LinearGradient(colors: [MWTheme.surface, MWTheme.surface.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .accessibilityLabel("Yükleniyor")
     }
 }

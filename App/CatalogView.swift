@@ -6,6 +6,9 @@ struct CatalogView: View {
     @State private var genre = ""
     @State private var status = ""
     @State private var query = ""
+    @State private var searchTerm = ""
+    @State private var type = ""
+    @AppStorage("mw-recent-searches") private var searchHistoryData = ""
     @State private var order = "Güncel"
     @State private var compact = false
     @State private var loading = true
@@ -13,15 +16,28 @@ struct CatalogView: View {
     @State private var visibleCount = 24
 
     private var results: [SeriesCard] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let term = searchTerm.trimmingCharacters(in: .whitespacesAndNewlines)
         var list = items.filter { item in
             (genre.isEmpty || item.topics.contains(genre)) &&
             (status.isEmpty || item.status == status) &&
-            (term.isEmpty || item.title.range(of: term, options: [.caseInsensitive,.diacriticInsensitive], locale: Locale(identifier: "tr_TR")) != nil)
+            (type.isEmpty || item.type == type) &&
+            (term.isEmpty || ([item.title] + item.topics).contains { $0.range(of: term, options: [.caseInsensitive,.diacriticInsensitive], locale: Locale(identifier: "tr_TR")) != nil })
         }
         if order == "A–Z" { list.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending } }
         if order == "Yeni" { list.sort { (Int($0.id) ?? 0) > (Int($1.id) ?? 0) } }
+        if order == "Puan" { list.sort { ($0.ratingAvg ?? -1) > ($1.ratingAvg ?? -1) } }
         return list
+    }
+
+    private var searchHistory: [String] {
+        (try? JSONDecoder().decode([String].self, from: Data(searchHistoryData.utf8))) ?? []
+    }
+
+    private func rememberSearch() {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return }
+        let recent = [term] + searchHistory.filter { $0.localizedCaseInsensitiveCompare(term) != .orderedSame }
+        if let data = try? JSONEncoder().encode(Array(recent.prefix(8))), let value = String(data: data, encoding: .utf8) { searchHistoryData = value }
     }
 
     var body: some View {
@@ -29,7 +45,7 @@ struct CatalogView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("Keşfet").font(.system(size: 30,weight: .black,design: .rounded))
+                    Text("Keşfet").font(.system(size: 26,weight: .semibold))
                     Spacer()
                     if let surprise = matches.randomElement() {
                         NavigationLink(value: surprise) {
@@ -38,11 +54,24 @@ struct CatalogView: View {
                         }.buttonStyle(.plain)
                     }
                 }
+                if api.offlineCatalog {
+                    Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(.caption).foregroundStyle(MWTheme.muted)
+                }
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
-                    TextField("Seri adı ara",text: $query).autocorrectionDisabled().submitLabel(.search)
+                    TextField("Seri veya tür ara",text: $query).autocorrectionDisabled().submitLabel(.search).onSubmit { rememberSearch() }
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Aramayı temizle") }
                 }.padding(14).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                if query.isEmpty && !searchHistory.isEmpty {
+                    HStack { Text("Son aramalar").font(.caption.bold()).foregroundStyle(MWTheme.muted); Spacer(); Button("Temizle") { searchHistoryData = "" }.font(.caption) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(searchHistory, id: \.self) { term in
+                                Button { query = term } label: { Label(term, systemImage: "clock").font(.caption).padding(8).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
                 ScrollView(.horizontal,showsIndicators: false) {
                     HStack {
                         ForEach([""] + Set(items.flatMap(\.topics)).sorted(),id: \.self) { topic in
@@ -60,11 +89,15 @@ struct CatalogView: View {
                     Spacer()
                     Menu {
                         Picker("Sıralama",selection: $order) {
-                            ForEach(["Güncel","Yeni","A–Z"],id: \.self) { Text($0) }
+                            ForEach(["Güncel","Yeni","A–Z","Puan"],id: \.self) { Text($0) }
                         }
                         Picker("Yayın durumu",selection: $status) {
                             Text("Tüm durumlar").tag("")
                             ForEach(Set(items.compactMap(\.status)).sorted(),id: \.self) { Text($0) }
+                        }
+                        Picker("Seri tipi", selection: $type) {
+                            Text("Tüm tipler").tag("")
+                            ForEach(Set(items.compactMap(\.type)).filter { !$0.isEmpty }.sorted(), id: \.self) { Text($0) }
                         }
                     } label: {
                         Label(status.isEmpty ? order : status, systemImage: "slider.horizontal.3").font(.footnote.bold())
@@ -80,11 +113,11 @@ struct CatalogView: View {
                     Button("Tekrar dene") { Task { await load() } }
                 } else if matches.isEmpty {
                     Text("Bu seçime uygun seri bulunamadı.").foregroundStyle(MWTheme.muted)
-                    Button("Filtreleri temizle") { genre = ""; status = ""; query = "" }
+                    Button("Filtreleri temizle") { genre = ""; status = ""; type = ""; query = "" }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 96 : 138),spacing: 12,alignment: .top)], spacing: 20) {
                     ForEach(matches.prefix(visibleCount)) { item in
-                        NavigationLink(value: item) { PosterTile(item: item) }.buttonStyle(.plain)
+                        NavigationLink(value: item) { PosterTile(item: item) }.buttonStyle(.plain).simultaneousGesture(TapGesture().onEnded { rememberSearch() })
                     }
                 }
                 if matches.count > visibleCount {
@@ -97,10 +130,15 @@ struct CatalogView: View {
             }.padding(16)
         }
         .scrollDismissesKeyboard(.interactively)
-        .onChange(of: query) { _ in visibleCount = 24 }
+        .task(id: query) {
+            if !query.isEmpty { try? await Task.sleep(nanoseconds: 220_000_000) }
+            guard !Task.isCancelled else { return }
+            searchTerm = query; visibleCount = 24
+        }
         .onChange(of: genre) { _ in visibleCount = 24 }
         .onChange(of: status) { _ in visibleCount = 24 }
         .onChange(of: order) { _ in visibleCount = 24 }
+        .onChange(of: type) { _ in visibleCount = 24 }
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .navigationBarTitleDisplayMode(.inline)

@@ -1,12 +1,12 @@
 import SwiftUI
 
 struct AccountView: View {
-    private enum FormMode: Equatable { case login, register, forgot, reset }
+    private enum FormMode: Equatable { case login, register }
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var identifier = ""
     @State private var username = ""
     @State private var password = ""
-    @State private var resetToken = ""
+    @State private var showPassword = false
     @State private var totpCode = ""
     @State private var turnstileToken: String?
     @State private var needsTwoFactor = false
@@ -19,17 +19,11 @@ struct AccountView: View {
         ScrollView {
             VStack(spacing: 22) {
                 if api.user == nil {
-                    Color.clear.frame(height: 165)
-                        .overlay { Image("HomeArtwork").resizable().scaledToFill() }.clipped()
-                        .overlay(LinearGradient(colors: [.clear,MWTheme.background.opacity(0.94)],startPoint: .top,endPoint: .bottom))
-                        .overlay(alignment: .bottomLeading) { Brand().padding() }
-                        .clipShape(RoundedRectangle(cornerRadius: 17))
+                    HStack { Brand(); Spacer() }.padding(.vertical, 8)
                 }
                 if let user = api.user {
                     if let banner = user.bannerUrl, let url = api.url(banner) {
-                        AsyncImage(url: url) { phase in
-                            if case .success(let image) = phase { image.resizable().scaledToFill() } else { MWTheme.surface }
-                        }.frame(height: 115).clipped().clipShape(RoundedRectangle(cornerRadius: 18))
+                        RemoteArtwork(url: url).frame(height: 108).clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                     if let avatar = user.avatarUrl {
                         RemoteArtwork(url: api.url(avatar)).frame(width: 86,height: 86).clipShape(Circle())
@@ -42,22 +36,24 @@ struct AccountView: View {
                         .buttonStyle(.bordered).tint(MWTheme.purple)
                 } else {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(modeTitle).font(.title2.bold())
+                        Text(modeTitle).font(.title2.weight(.semibold))
                         Text("Manhwelia hesabınla yorum yap ve destek taleplerini yönet.").font(.subheadline).foregroundStyle(MWTheme.muted)
                         if mode == .register {
                             TextField("Kullanıcı adı", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .padding(14).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 13))
                         }
-                        if mode != .reset {
-                            TextField(mode == .login ? "E-posta veya kullanıcı adı" : "E-posta", text: $identifier)
+                        TextField(mode == .login ? "E-posta veya kullanıcı adı" : "E-posta", text: $identifier)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username)
-                                .padding(14).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 13))
-                        }
-                        if mode == .reset { TextField("E-postadaki sıfırlama anahtarı", text: $resetToken).textInputAutocapitalization(.never).autocorrectionDisabled().padding(14).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 13)) }
-                        if mode == .login || mode == .register || mode == .reset {
-                            SecureField(mode == .reset ? "Yeni şifre" : "Şifre", text: $password).textContentType(mode == .reset ? .newPassword : .password)
-                                .padding(14).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 13))
-                        }
+                                .padding(12).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 10))
+                        HStack {
+                            Group {
+                                if showPassword { TextField("Şifre", text: $password) }
+                                else { SecureField("Şifre", text: $password) }
+                            }.textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .textContentType(mode == .register ? .newPassword : .password)
+                            Button { showPassword.toggle() } label: { Image(systemName: showPassword ? "eye.slash" : "eye").frame(width: 32, height: 32) }
+                                .accessibilityLabel(showPassword ? "Şifreyi gizle" : "Şifreyi göster")
+                        }.padding(10).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 10))
                         if needsTwoFactor {
                             TextField("Doğrulama veya kurtarma kodu", text: $totpCode)
                                 .textInputAutocapitalization(.characters).autocorrectionDisabled()
@@ -86,13 +82,6 @@ struct AccountView: View {
                                     case .register:
                                         try await api.register(username: username, email: identifier, password: password, turnstileToken: turnstileToken)
                                         password = ""
-                                    case .forgot:
-                                        let result = try await api.forgotPassword(email: identifier, turnstileToken: turnstileToken)
-                                        message = result.message ?? "E-posta kayıtlıysa sıfırlama bağlantısı gönderildi."
-                                    case .reset:
-                                        try await api.resetPassword(token: resetToken, password: password)
-                                        password = ""; resetToken = ""; mode = .login
-                                        message = "Şifre güncellendi. Yeni şifrenle giriş yapabilirsin."
                                     }
                                 }
                                 catch { message = error.localizedDescription }
@@ -100,19 +89,18 @@ struct AccountView: View {
                             }
                         } label: {
                             HStack { if busy { ProgressView().tint(.white) }; Text(submitTitle) }
-                                .fontWeight(.bold).frame(maxWidth: .infinity).padding(14)
-                                .background(MWTheme.purple, in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(.white)
+                                .fontWeight(.semibold).frame(maxWidth: .infinity).padding(12)
+                                .background(MWTheme.accent, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
                         }.disabled(busy || !formIsValid ||
                                    (api.authCapabilities?.turnstileEnabled == true && turnstileToken == nil) ||
                                    (api.authCapabilities?.turnstileEnabled == true && api.authCapabilities?.turnstileSiteKey == nil))
                         if mode == .login {
-                            HStack { Button("Hesap oluştur") { mode = .register; message = nil }; Spacer(); Link("Hesap desteği", destination: URL(string: "https://manhwelia.com/legal#support")!) }
+                            HStack { Button("Hesap oluştur") { changeMode(.register) }; Spacer(); Link("Şifremi unuttum · Destek", destination: URL(string: "https://manhwelia.com/legal#support")!) }
                                 .font(.caption.bold()).tint(MWTheme.purple)
                         } else {
-                            Button("Girişe dön") { mode = .login; message = nil }.font(.caption.bold()).tint(MWTheme.purple)
-                            if mode == .forgot { Button("Sıfırlama anahtarını aldım") { mode = .reset; message = nil }.font(.caption.bold()).tint(MWTheme.purple) }
+                            Button("Girişe dön") { changeMode(.login) }.font(.caption.bold()).tint(MWTheme.purple)
                         }
-                    }.padding(18).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 22))
+                    }.padding(16).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
                 NavigationLink { SupportView() } label: {
                     Label("Destek talebi", systemImage: "questionmark.bubble")
@@ -131,12 +119,19 @@ struct AccountView: View {
         .task { if !api.authChecked { await api.loadSession() } }
     }
 
+    private func changeMode(_ next: FormMode) {
+        guard !busy else { return }
+        withAnimation(.easeInOut(duration: 0.2)) { mode = next }
+        password = ""; showPassword = false; message = nil; needsTwoFactor = false
+        totpCode = ""; turnstileToken = nil; challengeVersion += 1
+    }
+
     private var modeTitle: String {
-        switch mode { case .login: return "Hesabına giriş yap"; case .register: return "Hesap oluştur"; case .forgot: return "Şifre yenileme bağlantısı"; case .reset: return "Yeni şifre belirle" }
+        mode == .login ? "Hesabına giriş yap" : "Hesap oluştur"
     }
 
     private var submitTitle: String {
-        switch mode { case .login: return "Giriş yap"; case .register: return "Hesap oluştur"; case .forgot: return "Sıfırlama bağlantısı iste"; case .reset: return "Şifreyi güncelle" }
+        mode == .login ? "Giriş yap" : "Hesap oluştur"
     }
 
     private var formIsValid: Bool {
@@ -145,8 +140,6 @@ struct AccountView: View {
         case .register:
             let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
             return (3...24).contains(user.count) && user.range(of: "^[a-zA-Z0-9_]+$", options: .regularExpression) != nil && validEmail && validPassword
-        case .forgot: return validEmail
-        case .reset: return resetToken.count >= 16 && validPassword
         }
     }
 

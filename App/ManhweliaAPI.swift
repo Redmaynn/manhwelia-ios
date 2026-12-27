@@ -23,6 +23,7 @@ final class ManhweliaAPI: ObservableObject {
     @Published private(set) var authChecked = false
     @Published private(set) var authCapabilities: AuthCapabilities?
     @Published private(set) var favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: "mw-favorites") ?? [])
+    @Published private(set) var offlineCatalog = false
 
     private let session: URLSession
     private let decoder = JSONDecoder()
@@ -30,17 +31,35 @@ final class ManhweliaAPI: ObservableObject {
     private var catalogDate = Date.distantPast
     private var catalogRequest: Task<[PagesSeries], Error>?
     private var chapterLists: [Int: (date: Date, rows: [PagesChapter])] = [:]
+    private var chapterRequests: [Int: Task<[PagesChapter], Error>] = [:]
+    private struct CatalogSnapshot: Codable { let date: Date; let rows: [PagesSeries] }
+    private var catalogFile: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("mw-public-catalog-v1.json")
+    }
 
     private func catalogRows() async throws -> [PagesSeries] {
-        if Date().timeIntervalSince(catalogDate) < 120 { return catalog }
+        if Date().timeIntervalSince(catalogDate) < (offlineCatalog ? 30 : 120) { return catalog }
         if let catalogRequest { return try await catalogRequest.value }
-        let task = Task<[PagesSeries], Error> { try await request("/api/series?home=1") }
+        let task = Task<[PagesSeries], Error> { try await fetchCatalog() }
         catalogRequest = task
         defer { catalogRequest = nil }
-        let rows = try await task.value
-        catalog = rows
-        catalogDate = Date()
-        return rows
+        return try await task.value
+    }
+
+    private func fetchCatalog() async throws -> [PagesSeries] {
+        do {
+            let rows: [PagesSeries] = try await request("/api/series?home=1")
+            catalog = rows; catalogDate = Date(); offlineCatalog = false
+            if let file = catalogFile, let data = try? JSONEncoder().encode(CatalogSnapshot(date: Date(), rows: rows)), data.count <= 2 * 1024 * 1024 {
+                try? data.write(to: file, options: .atomic)
+            }
+            return rows
+        } catch let error as URLError where [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(error.code) {
+            guard let file = catalogFile, let data = try? Data(contentsOf: file), data.count <= 2 * 1024 * 1024,
+                  let snapshot = try? JSONDecoder().decode(CatalogSnapshot.self, from: data), Date().timeIntervalSince(snapshot.date) < 86400 else { throw error }
+            catalog = snapshot.rows; catalogDate = Date(); offlineCatalog = true
+            return catalog
+        }
     }
 
     private init() {
@@ -48,7 +67,8 @@ final class ManhweliaAPI: ObservableObject {
         config.httpCookieStorage = HTTPCookieStorage.shared
         config.httpShouldSetCookies = true
         config.httpCookieAcceptPolicy = .always
-        config.waitsForConnectivity = true
+        config.urlCache = nil
+        config.waitsForConnectivity = false
         config.timeoutIntervalForRequest = 25
         config.timeoutIntervalForResource = 90
         session = URLSession(configuration: config)
@@ -98,16 +118,6 @@ final class ManhweliaAPI: ObservableObject {
         await loadSession()
     }
 
-    func forgotPassword(email: String, turnstileToken: String?) async throws -> ActionMessage {
-        var body: [String: Any] = ["email": email]
-        if let turnstileToken, !turnstileToken.isEmpty { body["turnstileToken"] = turnstileToken }
-        return try await request("/api/auth/forgot-password", method: "POST", body: body)
-    }
-
-    func resetPassword(token: String, password: String) async throws {
-        let _: EmptyResponse = try await request("/api/auth/reset-password", method: "POST", body: ["token": token, "password": password])
-    }
-
     func logout() async {
         do { let _: EmptyResponse = try await request("/api/auth/logout", method: "POST", body: [:]) } catch { }
         HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains("manhwelia.com") }.forEach {
@@ -145,7 +155,11 @@ final class ManhweliaAPI: ObservableObject {
         let rows = try await catalogRows()
         let popular = rows.filter { ($0.views ?? 0) > 0 }.sorted { ($0.views ?? 0) > ($1.views ?? 0) }.map(\.card)
         let latest = rows.sorted { ($0.lastTrDate ?? "") > ($1.lastTrDate ?? "") }.map(\.card)
-        return HomePayload(featured: Array((popular.count >= 3 ? popular : latest).prefix(5)), trending: nil, popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: nil, announcements: nil)
+        let picks = rows.filter { ($0.spotlightRank ?? 0) > 0 }.sorted {
+            ($0.spotlightRank ?? 0, -$0.id) < ($1.spotlightRank ?? 0, -$1.id)
+        }.map(\.card)
+        let featured = picks.isEmpty ? (popular.count >= 3 ? popular : latest) : picks
+        return HomePayload(featured: Array(featured.prefix(5)), trending: nil, popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: Array(picks.prefix(12)), announcements: nil)
     }
 
     func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
@@ -204,8 +218,13 @@ final class ManhweliaAPI: ObservableObject {
         let chapters: [PagesChapter]
         if let cached = chapterLists[id], Date().timeIntervalSince(cached.date) < 60 {
             chapters = cached.rows
+        } else if let pending = chapterRequests[id] {
+            chapters = try await pending.value
         } else {
-            chapters = try await request("/api/series/\(id)/chapters")
+            let task = Task<[PagesChapter], Error> { try await request("/api/series/\(id)/chapters") }
+            chapterRequests[id] = task
+            defer { chapterRequests[id] = nil }
+            chapters = try await task.value
             if chapterLists.count >= 32, let oldest = chapterLists.min(by: { $0.value.date < $1.value.date })?.key {
                 chapterLists.removeValue(forKey: oldest)
             }
@@ -328,6 +347,7 @@ final class ManhweliaAPI: ObservableObject {
         guard let http = response as? HTTPURLResponse else { throw ManhweliaError.server("Sunucudan geçerli yanıt alınamadı.") }
         guard (200..<300).contains(http.statusCode) else {
             let message = (try? decoder.decode(APIErrorEnvelope.self, from: data).error?.message)
+                ?? (try? decoder.decode(ActionMessage.self, from: data).message)
                 ?? "İstek başarısız oldu (\(http.statusCode))."
             throw ManhweliaError.server(message)
         }

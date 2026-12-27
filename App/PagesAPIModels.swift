@@ -1,6 +1,6 @@
 import Foundation
 
-struct PagesSeries: Decodable {
+struct PagesSeries: Codable {
     let id: Int
     let title: String
     let description: String?
@@ -12,6 +12,7 @@ struct PagesSeries: Decodable {
     let lastTrDate: String?
     let genres: String?
     let seriesType: String?
+    let spotlightRank: Int?
     let scorePower: Double?
     let scoreStory: Double?
     let scoreArt: Double?
