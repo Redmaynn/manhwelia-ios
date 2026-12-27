@@ -27,6 +27,16 @@ struct SeriesDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 hero
                 actions
+                HStack(spacing: 12) {
+                    if let rating = (detail?.series ?? series).ratingAvg {
+                        Label("\(rating.formatted(.number.precision(.fractionLength(1)))) / 10", systemImage: "star.fill")
+                            .foregroundStyle(.yellow)
+                    }
+                    if !chapters.isEmpty { Label("\(chapters.count) bölüm", systemImage: "books.vertical") }
+                    if let type = (detail?.series ?? series).type, !type.isEmpty { Text(type) }
+                }.font(.caption.bold()).foregroundStyle(MWTheme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                 if let text = series.description, !text.isEmpty {
                     Button { withAnimation { expanded.toggle() } } label: {
                         HStack(alignment: .top) {
@@ -72,14 +82,14 @@ struct SeriesDetailView: View {
                 .blur(radius: series.bannerUrl == nil ? 7 : 0)
             LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
-                CoverView(path: series.coverUrl,width: 104).shadow(radius: 10)
+                CoverView(path: series.coverUrl,width: 132).shadow(radius: 10)
                 VStack(alignment: .leading,spacing: 8) {
                     if let status = series.status { Text(status).font(.caption.bold()).foregroundStyle(MWTheme.mint) }
                     Text(series.title).font(.system(size: 23,weight: .heavy,design: .rounded)).minimumScaleFactor(0.7).lineLimit(4)
                     Text(series.topics.prefix(3).joined(separator: " • ")).font(.caption).foregroundStyle(MWTheme.muted)
                 }
-            }.padding(.horizontal,14)
-        }.frame(height: 275).clipShape(RoundedRectangle(cornerRadius: 16))
+            }.padding(14)
+        }.frame(height: 300).clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private var actions: some View {

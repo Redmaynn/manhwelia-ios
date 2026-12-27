@@ -11,11 +11,30 @@ struct PagesSeries: Decodable {
     let lastTrNumber: Double?
     let lastTrDate: String?
     let genres: String?
+    let seriesType: String?
+    let scorePower: Double?
+    let scoreStory: Double?
+    let scoreArt: Double?
+    let scoreCharacters: Double?
+    let scoreWorld: Double?
+    let scorePacing: Double?
+
+    var editorRating: Double? {
+        let criteria: [(Double?, Double)] = [(scorePower, 20), (scoreStory, 25), (scoreArt, 20), (scoreCharacters, 15), (scoreWorld, 10), (scorePacing, 10)]
+        var points = 0.0
+        var weight = 0.0
+        for (value, factor) in criteria {
+            guard let value, value.isFinite, (0...10).contains(value) else { continue }
+            points += value * factor
+            weight += factor
+        }
+        return weight > 0 ? points / weight : nil
+    }
 
     var card: SeriesCard {
         SeriesCard(id: String(id), slug: String(id), title: title, description: description,
-                   type: nil, status: status, coverUrl: Self.image(cover), bannerUrl: Self.image(banner),
-                   ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: genreValues)
+                   type: seriesType, status: status, coverUrl: Self.image(cover), bannerUrl: Self.image(banner, folder: "banners"),
+                   ratingAvg: editorRating, ratingCount: nil, totalChapters: nil, genres: genreValues)
     }
 
     private var genreValues: [Genre] {
@@ -25,11 +44,12 @@ struct PagesSeries: Decodable {
         }.filter { !$0.id.isEmpty }
     }
 
-    static func image(_ path: String?) -> String? {
+    static func image(_ path: String?, folder: String = "covers") -> String? {
         guard let path, !path.isEmpty else { return nil }
         if path.hasPrefix("https://") || path.hasPrefix("/") { return path }
         if path.hasPrefix("uploads/") { return "/" + path }
-        return "/uploads/covers/" + path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!
+        if path.hasPrefix("covers/") || path.hasPrefix("banners/") { return "/uploads/" + path }
+        return "/uploads/" + folder + "/" + (path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")
     }
 }
 

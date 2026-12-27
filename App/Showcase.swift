@@ -48,24 +48,24 @@ struct PosterTile: View {
     let item: SeriesCard
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Color.clear.aspectRatio(0.69, contentMode: .fit)
-                .overlay { RemoteArtwork(url: api.url(item.coverUrl)) }
-                .overlay(alignment: .bottomLeading) {
-                    if let number = api.latestNumber(item.id) {
-                        Text("Bölüm \(number.formatted())").font(.caption2.bold())
-                            .padding(.horizontal,8).padding(.vertical,5)
-                            .background(.black.opacity(0.78), in: Capsule()).padding(7)
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if api.favoriteIDs.contains(item.id) {
-                        Image(systemName: "bookmark.fill").foregroundStyle(MWTheme.mint)
-                            .padding(7).background(.black.opacity(0.65), in: Circle()).padding(6)
-                    }
-                }
+            MWTheme.surface.aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .overlay { RemoteArtwork(url: api.url(item.coverUrl), fit: true) }
                 .clipShape(RoundedRectangle(cornerRadius: 13,style: .continuous))
             Text(item.title).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
+            HStack(spacing: 4) {
+                if let number = api.latestNumber(item.id) {
+                    Text("Bölüm \(number.formatted())").font(.caption2.bold()).lineLimit(1)
+                }
+                Spacer(minLength: 2)
+                if let rating = item.ratingAvg {
+                    Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                        .font(.caption2.bold()).foregroundStyle(.yellow)
+                }
+                if api.favoriteIDs.contains(item.id) {
+                    Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(MWTheme.mint)
+                }
+            }.foregroundStyle(MWTheme.muted)
         }.foregroundStyle(.white)
         .contextMenu {
             let saved = api.favoriteIDs.contains(item.id)
@@ -122,7 +122,12 @@ struct Showcase: View {
                                    .init(color: .clear, location: 0.3),
                                    .init(color: MWTheme.background.opacity(0.8), location: 0.72),
                                    .init(color: MWTheme.background, location: 1)], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
+                if vertical != .compact {
+                    CoverView(path: item.coverUrl, width: 134)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.18)))
+                        .shadow(color: .black.opacity(0.5), radius: 8, y: 4)
+                }
                 Text(item.topics.prefix(3).joined(separator: "  •  ")).font(.caption.bold()).foregroundStyle(MWTheme.mint)
                 Text(item.title).font(.system(size: 29,weight: .black,design: .rounded))
                     .tracking(-0.7).lineLimit(2).minimumScaleFactor(0.75).shadow(radius: 4)
