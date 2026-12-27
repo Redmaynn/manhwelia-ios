@@ -13,6 +13,7 @@ struct PagesSeries: Codable {
     let genres: String?
     let seriesType: String?
     let spotlightRank: Int?
+    let weeklyReads: Int?
     let scorePower: Double?
     let scoreStory: Double?
     let scoreArt: Double?

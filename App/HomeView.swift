@@ -34,12 +34,13 @@ struct HomeView: View {
                     HStack { ForEach(0..<3) { _ in ArtworkSkeleton().frame(height: 160) } }.padding(.horizontal)
                 }
                 if let items = data?.featured, !items.isEmpty {
-                    Showcase(items: items, tint: $artworkColor).id(items.map(\.id))
+                    Showcase(items: items, editor: data?.editorsPicks?.isEmpty == false, tint: $artworkColor).id(items.map(\.id))
                 }
                 if !history.isEmpty { resumeShelf }
                 if let data {
                     let latest = data.latest ?? []
                     if !latest.isEmpty { updates(latest) }
+                    shelf("Haftanın popülerleri", items: data.trending ?? [])
                     shelf("Editörün seçimi", items: data.editorsPicks ?? [])
                     shelf("Sana özel", items: api.recommendations())
                     if let popular = data.popular, popular.count > 1 { shelf("Popüler seriler", items: popular) }

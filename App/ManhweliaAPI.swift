@@ -158,8 +158,9 @@ final class ManhweliaAPI: ObservableObject {
         let picks = rows.filter { ($0.spotlightRank ?? 0) > 0 }.sorted {
             ($0.spotlightRank ?? 0, -$0.id) < ($1.spotlightRank ?? 0, -$1.id)
         }.map(\.card)
+        let weekly = rows.filter { ($0.weeklyReads ?? 0) > 0 }.sorted { ($0.weeklyReads ?? 0) > ($1.weeklyReads ?? 0) }.map(\.card)
         let featured = picks.isEmpty ? (popular.count >= 3 ? popular : latest) : picks
-        return HomePayload(featured: Array(featured.prefix(5)), trending: nil, popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: Array(picks.prefix(12)), announcements: nil)
+        return HomePayload(featured: Array(featured.prefix(5)), trending: Array(weekly.prefix(10)), popular: Array(popular.prefix(12)), latest: Array(latest.prefix(16)), newSeries: Array(rows.prefix(12).map(\.card)), editorsPicks: Array(picks.prefix(12)), announcements: nil)
     }
 
     func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
