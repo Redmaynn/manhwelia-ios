@@ -8,9 +8,37 @@ final class ArtworkCache {
     static let shared = ArtworkCache()
     private var pending: [URL: Task<UIImage, Error>] = [:]
     private let images = NSCache<NSURL, UIImage>()
-    private init() { images.totalCostLimit = 48 * 1024 * 1024 }
+    private let cdnSession: URLSession
+    private let privateSession: URLSession
+
+    private init() {
+        images.totalCostLimit = 48 * 1024 * 1024
+        let publicConfig = URLSessionConfiguration.default
+        publicConfig.urlCache = URLCache(memoryCapacity: 12 * 1024 * 1024, diskCapacity: 100 * 1024 * 1024, diskPath: "manhwelia-public-artwork")
+        publicConfig.requestCachePolicy = .useProtocolCachePolicy
+        publicConfig.httpShouldSetCookies = false
+        publicConfig.httpCookieStorage = nil
+        publicConfig.httpMaximumConnectionsPerHost = 4
+        cdnSession = URLSession(configuration: publicConfig)
+
+        let privateConfig = URLSessionConfiguration.ephemeral
+        privateConfig.httpCookieStorage = .shared
+        privateConfig.urlCache = nil
+        privateConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
+        privateConfig.httpMaximumConnectionsPerHost = 3
+        privateSession = URLSession(configuration: privateConfig)
+    }
+
+    private func publicArtwork(_ url: URL) -> Bool {
+        guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil, url.query == nil else { return false }
+        if url.host == "cdn.manhwelia.com" {
+            return ["/chapters/", "/covers/", "/banners/", "/avatars/", "/badges/"].contains { url.path.hasPrefix($0) }
+        }
+        return url.host == "manhwelia.com" && ["/uploads/covers/", "/kapaklar/"].contains { url.path.hasPrefix($0) }
+    }
 
     func image(from url: URL) async throws -> UIImage {
+        guard publicArtwork(url) else { return try await download(url) }
         if let cached = images.object(forKey: url as NSURL) { return cached }
         if let task = pending[url] { return try await task.value }
         let task = Task { try await self.download(url) }
@@ -20,11 +48,12 @@ final class ArtworkCache {
     }
 
     private func download(_ url: URL) async throws -> UIImage {
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let isPublic = publicArtwork(url)
+        let (data, response) = try await (isPublic ? cdnSession : privateSession).data(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let image = UIImage(data: data) else { throw URLError(.cannotDecodeContentData) }
         let cacheControl = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased() ?? ""
-        if !url.path.hasPrefix("/api/") && !cacheControl.contains("no-store") && !cacheControl.contains("private") {
+        if isPublic, let finalURL = http.url, publicArtwork(finalURL), !cacheControl.contains("no-store") && !cacheControl.contains("private") && !cacheControl.contains("no-cache") {
             let cost = Int(image.size.width * image.size.height * 4)
             if cost < 24 * 1024 * 1024 { images.setObject(image, forKey: url as NSURL, cost: cost) }
         }

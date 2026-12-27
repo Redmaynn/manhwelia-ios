@@ -28,10 +28,16 @@ final class ManhweliaAPI: ObservableObject {
     private let decoder = JSONDecoder()
     private var catalog: [PagesSeries] = []
     private var catalogDate = Date.distantPast
+    private var catalogRequest: Task<[PagesSeries], Error>?
+    private var chapterLists: [Int: (date: Date, rows: [PagesChapter])] = [:]
 
     private func catalogRows() async throws -> [PagesSeries] {
-        if !catalog.isEmpty && Date().timeIntervalSince(catalogDate) < 60 { return catalog }
-        let rows: [PagesSeries] = try await request("/api/series?home=1")
+        if Date().timeIntervalSince(catalogDate) < 120 { return catalog }
+        if let catalogRequest { return try await catalogRequest.value }
+        let task = Task<[PagesSeries], Error> { try await request("/api/series?home=1") }
+        catalogRequest = task
+        defer { catalogRequest = nil }
+        let rows = try await task.value
         catalog = rows
         catalogDate = Date()
         return rows
@@ -125,7 +131,7 @@ final class ManhweliaAPI: ObservableObject {
         return SeriesPage(items: filtered.dropFirst(start).prefix(24).map(\.card), total: filtered.count, page: page, totalPages: max(1, (filtered.count + 23) / 24))
     }
 
-    func refreshCatalog() { catalogDate = .distantPast }
+    func refreshCatalog() { catalogDate = .distantPast; chapterLists.removeAll() }
 
     func latestNumber(_ id: String) -> Double? {
         catalog.first { String($0.id) == id }?.lastTrNumber
@@ -195,7 +201,16 @@ final class ManhweliaAPI: ObservableObject {
         guard let id = Int(slug), id > 0 else { throw ManhweliaError.invalidURL }
         let rows = try await catalogRows()
         guard let series = rows.first(where: { $0.id == id }) else { throw ManhweliaError.server("Seri bulunamadı.") }
-        let chapters: [PagesChapter] = try await request("/api/series/\(id)/chapters")
+        let chapters: [PagesChapter]
+        if let cached = chapterLists[id], Date().timeIntervalSince(cached.date) < 60 {
+            chapters = cached.rows
+        } else {
+            chapters = try await request("/api/series/\(id)/chapters")
+            if chapterLists.count >= 32, let oldest = chapterLists.min(by: { $0.value.date < $1.value.date })?.key {
+                chapterLists.removeValue(forKey: oldest)
+            }
+            chapterLists[id] = (Date(), chapters)
+        }
         return SeriesDetail(series: series.card, chapters: chapters.sorted { $0.chapterNumber > $1.chapterNumber }.map { $0.chapter(seriesID: slug) }, userState: nil)
     }
 

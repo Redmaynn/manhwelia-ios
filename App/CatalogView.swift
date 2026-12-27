@@ -10,6 +10,7 @@ struct CatalogView: View {
     @State private var compact = false
     @State private var loading = true
     @State private var message: String?
+    @State private var visibleCount = 24
 
     private var results: [SeriesCard] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -82,13 +83,24 @@ struct CatalogView: View {
                     Button("Filtreleri temizle") { genre = ""; status = ""; query = "" }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 96 : 138),spacing: 12,alignment: .top)], spacing: 20) {
-                    ForEach(matches) { item in
+                    ForEach(matches.prefix(visibleCount)) { item in
                         NavigationLink(value: item) { PosterTile(item: item) }.buttonStyle(.plain)
                     }
+                }
+                if matches.count > visibleCount {
+                    Button { visibleCount += 24 } label: {
+                        Label("Daha fazla seri göster", systemImage: "chevron.down")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(14)
+                            .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain)
                 }
             }.padding(16)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: query) { _ in visibleCount = 24 }
+        .onChange(of: genre) { _ in visibleCount = 24 }
+        .onChange(of: status) { _ in visibleCount = 24 }
+        .onChange(of: order) { _ in visibleCount = 24 }
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .navigationBarTitleDisplayMode(.inline)
