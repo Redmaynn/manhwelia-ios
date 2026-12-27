@@ -118,7 +118,8 @@ struct AccountView: View {
                             Label("Okuma tercihleri", systemImage: "book")
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(MWTheme.muted)
-                        }.frame(maxWidth: .infinity)
+                        }.frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
                     Button {
