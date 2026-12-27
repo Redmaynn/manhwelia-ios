@@ -125,7 +125,7 @@ struct SeriesDetailView: View {
                     Label(recent == nil ? "Okumaya başla" : "Devam · \(target.chapterNumber.formatted())", systemImage: "play.fill")
                         .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity).frame(height: 46).background(MWTheme.accent,in: Capsule())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).accessibilityIdentifier("series-read")
             }
             SaveButton(item: series)
             Button { showComments = true } label: {

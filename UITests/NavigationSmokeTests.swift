@@ -3,6 +3,13 @@ import XCTest
 final class NavigationSmokeTests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    private func capture(_ app: XCUIApplication, name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testTabsSearchAndLocalSettings() throws {
         let app = XCUIApplication()
         app.launch()
@@ -11,15 +18,25 @@ final class NavigationSmokeTests: XCTestCase {
         let search = app.buttons["Seri ara"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         XCTAssertGreaterThan(search.frame.minY, 18)
-        XCTAssertLessThanOrEqual(tabs.frame.maxY, app.frame.maxY + 1)
+        capture(app, name: "Home safe area")
+        // The native tab bar's accessibility container can include the system
+        // bottom inset. Evaluate the actual interactive tab targets.
+        for name in ["Ana sayfa", "Keşfet", "Kütüphane", "Hesap"] {
+            let tab = tabs.buttons[name]
+            XCTAssertTrue(tab.isHittable, name)
+            XCTAssertTrue(app.frame.contains(CGPoint(x: tab.frame.midX, y: tab.frame.midY)), name)
+        }
         tabs.buttons["Keşfet"].tap()
         let field = app.textFields["Seri veya tür ara"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
-        field.typeText("Solo")
+        field.typeText("Solo\n")
+        XCTAssertTrue(tabs.buttons["Kütüphane"].waitForExistence(timeout: 10))
+        capture(app, name: "Discovery search")
         tabs.buttons["Kütüphane"].tap()
         XCTAssertTrue(app.navigationBars["Kütüphane"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.textFields["Kütüphanede ara"].exists)
+        capture(app, name: "Library")
         tabs.buttons["Hesap"].tap()
         XCTAssertTrue(app.navigationBars["Hesap"].waitForExistence(timeout: 10))
         let settings = app.buttons["Okuma tercihleri"]
@@ -27,10 +44,25 @@ final class NavigationSmokeTests: XCTestCase {
         XCTAssertTrue(settings.isHittable)
         settings.tap()
         XCTAssertTrue(app.navigationBars["Okuyucu ayarları"].waitForExistence(timeout: 10))
+        capture(app, name: "Reader settings")
         app.buttons["Bitti"].tap()
-        let capture = XCTAttachment(screenshot: app.screenshot())
-        capture.name = "Account and safe area"
-        capture.lifetime = .keepAlways
-        add(capture)
+    }
+
+    func testLiveCatalogToReader() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+        tabs.buttons["Keşfet"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "catalog-series-")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 30), "Live catalog must load real series")
+        card.tap()
+        let read = app.buttons["series-read"]
+        XCTAssertTrue(read.waitForExistence(timeout: 30), "Published chapters must load")
+        capture(app, name: "Series detail")
+        read.tap()
+        let page = app.images.matching(NSPredicate(format: "identifier BEGINSWITH %@", "reader-page-")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 40), "Live reader must render a real page")
+        capture(app, name: "Reader")
     }
 }

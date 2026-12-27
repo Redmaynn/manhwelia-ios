@@ -322,7 +322,11 @@ private struct ReaderImage: View {
     @State private var retry = 0
     var body: some View {
         Group {
-            if let image { Image(uiImage: image).resizable().scaledToFit() }
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .accessibilityLabel("Sayfa \(page)")
+                    .accessibilityIdentifier("reader-page-\(page)")
+            }
             else if failed || url == nil {
                 Button { retry += 1 } label: {
                     Label("Sayfa \(page) · Yeniden dene", systemImage: "arrow.clockwise")

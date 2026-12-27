@@ -6,6 +6,7 @@ struct CatalogView: View {
     @State private var genre = ""
     @State private var status = ""
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
     @State private var searchTerm = ""
     @State private var type = ""
     @AppStorage("mw-recent-searches") private var searchHistoryData = ""
@@ -14,6 +15,7 @@ struct CatalogView: View {
     @State private var loading = true
     @State private var message: String?
     @State private var visibleCount = 24
+    @State private var surprise: SeriesCard?
 
     private var results: [SeriesCard] {
         let term = searchTerm.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -47,8 +49,8 @@ struct CatalogView: View {
                 HStack {
                     Text("Keşfet").font(.system(size: 26,weight: .semibold))
                     Spacer()
-                    if let surprise = matches.randomElement() {
-                        NavigationLink(value: surprise) {
+                    if !matches.isEmpty {
+                        Button { surprise = matches.randomElement() } label: {
                             Label("Şansımı dene", systemImage: "dice.fill").font(.caption.bold()).padding(11)
                                 .background(MWTheme.accent,in: Capsule())
                         }.buttonStyle(.plain)
@@ -59,7 +61,10 @@ struct CatalogView: View {
                 }
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
-                    TextField("Seri veya tür ara",text: $query).autocorrectionDisabled().submitLabel(.search).onSubmit { rememberSearch() }
+                    TextField("Seri veya tür ara",text: $query).autocorrectionDisabled().focused($searchFocused).submitLabel(.search).onSubmit {
+                        rememberSearch()
+                        searchFocused = false
+                    }
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Aramayı temizle") }
                 }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 if query.isEmpty && !searchHistory.isEmpty {
@@ -120,7 +125,9 @@ struct CatalogView: View {
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 96 : 138),spacing: 12,alignment: .top)], spacing: 20) {
                     ForEach(matches.prefix(visibleCount)) { item in
-                        NavigationLink(value: item) { PosterTile(item: item) }.buttonStyle(.plain).simultaneousGesture(TapGesture().onEnded { rememberSearch() })
+                        NavigationLink(value: item) { PosterTile(item: item) }.buttonStyle(.plain)
+                            .accessibilityIdentifier("catalog-series-\(item.id)")
+                            .simultaneousGesture(TapGesture().onEnded { rememberSearch() })
                     }
                 }
                 if matches.count > visibleCount {
@@ -144,6 +151,9 @@ struct CatalogView: View {
         .onChange(of: type) { _ in visibleCount = 24 }
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
+        .navigationDestination(isPresented: Binding(get: { surprise != nil }, set: { if !$0 { surprise = nil } })) {
+            if let surprise { SeriesDetailView(series: surprise) }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
