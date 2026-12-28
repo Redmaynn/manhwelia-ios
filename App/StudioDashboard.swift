@@ -1,0 +1,108 @@
+import SwiftUI
+
+struct StudioDashboard:View{
+    @EnvironmentObject private var api:ManhweliaAPI
+    @State private var data:StudioDashboardData?
+    @State private var message:String?
+    var body:some View{
+        ScrollView{
+            VStack(alignment:.leading,spacing:16){
+                Text("İçerik yönetimi").font(.largeTitle.bold())
+                if let data{
+                    HStack(spacing:12){metric("Seriler",data.seriesCount,"books.vertical");metric("Bölümler",data.chapterCount,"book")}
+                    HStack(spacing:12){metric("Spotlight",data.activeSpotlights,"sparkles.tv");metric("Duyurular",data.activePromotions,"megaphone")}
+                    HStack(spacing:12){metric("Taslak",data.drafts,"square.and.pencil");metric("Planlanan",data.scheduled,"calendar.badge.clock")}
+                }else if let message{Text(message).foregroundStyle(.orange);Button("Yeniden dene"){Task{await load()}}}else{ProgressView()}
+                NavigationLink{SpotlightStudio(kind:"spotlight")}label:{row("Spotlight yönetimi","Sinematik vitrin ve yayınlar","sparkles.tv")}
+                NavigationLink{SpotlightStudio(kind:"promo")}label:{row("Promosyon bannerları","Duyurular, etkinlikler ve bağlantılar","megaphone")}
+                NavigationLink{HomeLayoutEditor()}label:{row("Ana sayfa düzenleyicisi","Sıralama, görünürlük ve koleksiyonlar","rectangle.3.group")}
+                NavigationLink{StudioAssets()}label:{row("Medya kütüphanesi","Yayındaki ve taslak kayıtlı görseller","photo.on.rectangle")}
+                NavigationLink{StudioAssets(preview:true)}label:{row("Canlı önizleme","Gerçek banner bileşenleri","iphone")}
+                NavigationLink{StudioHistory()}label:{row("İşlem geçmişi ve geri dönüş","Son değişiklikler","clock.arrow.circlepath")}
+            }.padding(16)
+        }.background(MWTheme.background).navigationTitle("Manhwelia Studio").navigationBarTitleDisplayMode(.inline)
+        .task{await load()}.refreshable{await load()}
+    }
+    private func metric(_ title:String,_ count:Int,_ icon:String)->some View{
+        VStack(alignment:.leading,spacing:8){Label(title,systemImage:icon).font(.caption).foregroundStyle(MWTheme.muted);Text(count.formatted()).font(.title2.bold().monospacedDigit())}
+            .frame(maxWidth:.infinity,alignment:.leading).padding(13).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:10))
+    }
+    private func row(_ title:String,_ subtitle:String,_ icon:String)->some View{
+        HStack(spacing:12){Image(systemName:icon).font(.title3).frame(width:40).foregroundStyle(MWTheme.purple);VStack(alignment:.leading,spacing:4){Text(title).font(.headline);Text(subtitle).font(.caption).foregroundStyle(MWTheme.muted)};Spacer();Image(systemName:"chevron.right").font(.caption)}
+            .padding(12).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())
+    }
+    private func load()async{do{data=try await api.studioDashboard();message=nil}catch{message=error.localizedDescription}}
+}
+
+struct HomeLayoutEditor:View{
+    @EnvironmentObject private var api:ManhweliaAPI
+    @State private var sections:[HomeSection]=[]
+    @State private var config:SpotlightConfiguration?
+    @State private var series:[SeriesCard]=[]
+    @State private var message:String?
+    @State private var busy=false
+    var body:some View{
+        List{
+            if let message{Text(message).foregroundStyle(.orange)}
+            ForEach($sections){$section in
+                VStack(alignment:.leading,spacing:8){
+                    Toggle(section.label,isOn:$section.enabled)
+                    TextField("Özel başlık",text:$section.title).font(.subheadline)
+                    if section.key.hasPrefix("collection-"){
+                        NavigationLink("Seri seç (\(section.seriesIds.count))"){
+                            List(series){item in
+                                if let id=Int(item.id){Toggle(item.title,isOn:Binding(get:{section.seriesIds.contains(id)},set:{on in if on{if !section.seriesIds.contains(id){section.seriesIds.append(id)}}else{section.seriesIds.removeAll{$0==id}}}))}
+                            }.navigationTitle("Koleksiyon")
+                        }
+                    }
+                }
+            }.onMove{sections.move(fromOffsets:$0,toOffset:$1)}
+            Button("Özel koleksiyon oluştur"){sections.append(HomeSection(key:"collection-"+UUID().uuidString.lowercased(),title:"Yeni koleksiyon"))}
+            Button("Varsayılan düzen"){sections=HomeSection.defaults}
+            Button("Düzeni kaydet"){Task{await save()}}.disabled(config==nil||busy)
+            if busy{ProgressView()}
+        }.navigationTitle("Ana sayfa düzeni").toolbar{EditButton()}.task{await load()}
+    }
+    private func load()async{do{let c=try await api.studioSpotlight();config=c;sections=c.home ?? HomeSection.defaults;series=try await api.discover()}catch{message=error.localizedDescription}}
+    private func save()async{guard let config else{return};busy=true;defer{busy=false};do{self.config=try await api.changeSpotlight(.init(revision:config.revision,action:"home",home:sections));message="Düzen kaydedildi."}catch{message=error.localizedDescription}}
+}
+struct StudioAssets:View{
+    @EnvironmentObject private var api:ManhweliaAPI
+    var preview=false
+    @State private var config:SpotlightConfiguration?
+    @State private var rows:[SeriesCard]=[]
+    @State private var message:String?
+    var body:some View{
+        ScrollView{
+            LazyVStack(alignment:.leading,spacing:12){
+                if let message{Text(message).foregroundStyle(.orange)}
+                if let config{
+                    ForEach(config.items){banner in
+                        if let item=rows.first(where:{Int($0.id)==banner.seriesId}){
+                            if preview{SpotlightSlide(banner:banner,item:item,interactive:false).frame(height:320).clipShape(RoundedRectangle(cornerRadius:12))}
+                            else{HStack{RemoteArtwork(url:api.url(banner.image.isEmpty ? item.bannerUrl ?? item.coverUrl:banner.image)).frame(width:105,height:65).clipShape(RoundedRectangle(cornerRadius:8));VStack(alignment:.leading){Text(banner.title.isEmpty ? item.title:banner.title);if !banner.image.isEmpty{Text(banner.image).font(.caption2).lineLimit(2).textSelection(.enabled)}};Spacer()}}
+                        }
+                    }
+                    if config.items.isEmpty{Text("Henüz kayıtlı banner yok.").foregroundStyle(MWTheme.muted)}
+                }
+            }.padding(16)
+        }.navigationTitle(preview ? "Canlı önizleme":"Medya kütüphanesi").background(MWTheme.background)
+        .task{do{config=try await api.studioSpotlight();rows=try await api.discover()}catch{message=error.localizedDescription}}
+    }
+}
+struct StudioHistory:View{
+    @EnvironmentObject private var api:ManhweliaAPI
+    @State private var data:StudioDashboardData?
+    @State private var config:SpotlightConfiguration?
+    @State private var confirm=false
+    @State private var message:String?
+    var body:some View{
+        List{
+            if let message{Text(message).foregroundStyle(.orange)}
+            Button("Önceki yapılandırmayı geri yükle",role:.destructive){confirm=true}.disabled(config==nil)
+            if let data{ForEach(data.logs){log in VStack(alignment:.leading){Text(log.action).font(.headline);Text(log.createdAt ?? "").font(.caption);if let details=log.details{Text(details).font(.caption2).foregroundStyle(MWTheme.muted)}}}}
+        }.navigationTitle("İşlem geçmişi").task{await load()}
+        .confirmationDialog("Önceki vitrin geri yüklensin mi?",isPresented:$confirm){Button("Geri yükle",role:.destructive){Task{guard let config else{return};do{_ = try await api.changeSpotlight(.init(revision:config.revision,action:"rollback"));await load()}catch{message=error.localizedDescription}}}}
+    }
+    private func load()async{do{data=try await api.studioDashboard();config=try await api.studioSpotlight()}catch{message=error.localizedDescription}}
+}

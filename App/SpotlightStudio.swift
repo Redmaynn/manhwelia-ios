@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import UIKit
 
 struct SpotlightStudio: View {
+    var kind="spotlight"
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var config: SpotlightConfiguration?
     @State private var catalog: [SeriesCard] = []
@@ -22,9 +23,10 @@ struct SpotlightStudio: View {
                     Stepper("En fazla \(settings.maxActive) aktif banner", value: $settings.maxActive, in: 1...10)
                     Button("Ayarları kaydet") { Task { await mutate(.init(revision: config.revision, action: "settings", settings: settings)) } }.disabled(settings == config.settings)
                 }
-                Section("Spotlight bannerları") {
-                    if config.items.isEmpty { Text("Henüz banner oluşturulmadı.").foregroundStyle(MWTheme.muted) }
-                    ForEach(config.items) { banner in
+                Section(kind=="promo" ? "Promosyon bannerları":"Spotlight bannerları") {
+                    let filtered=config.items.filter{($0.kind ?? "spotlight")==kind}
+                    if filtered.isEmpty { Text("Henüz banner oluşturulmadı.").foregroundStyle(MWTheme.muted) }
+                    ForEach(filtered) { banner in
                         Button { editing = banner } label: {
                             HStack(spacing: 10) {
                                 let series = catalog.first { Int($0.id) == banner.seriesId }
@@ -48,16 +50,16 @@ struct SpotlightStudio: View {
                             Button("Sil",role: .destructive) { deleteTarget = banner }
                         }
                     }.onMove { offsets,target in
-                        var ids = config.items.map(\.id); ids.move(fromOffsets: offsets,toOffset: target)
+                        var group=filtered.map(\.id);group.move(fromOffsets:offsets,toOffset:target);var iterator=group.makeIterator();let ids=config.items.map{($0.kind ?? "spotlight")==kind ? (iterator.next() ?? $0.id):$0.id}
                         Task { await mutate(.init(revision: config.revision, action: "order", ids: ids)) }
                     }
                     Button {
-                        if let first=catalog.first, let id=Int(first.id) { editing=SpotlightBanner(seriesId:id) }
-                    } label: { Label("Yeni Spotlight",systemImage:"plus.circle.fill") }.disabled(catalog.isEmpty)
+                        if let first=catalog.first, let id=Int(first.id) { var b=SpotlightBanner(seriesId:id);b.kind=kind;editing=b }
+                    } label: { Label(kind=="promo" ? "Yeni promosyon":"Yeni Spotlight",systemImage:"plus.circle.fill") }.disabled(catalog.isEmpty)
                 }
             } else if busy { ProgressView("Studio yükleniyor…") }
         }
-        .navigationTitle("Manhwelia Studio").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(kind=="promo" ? "Promosyonlar":"Spotlight yönetimi").navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
         .scrollContentBackground(.hidden).background(MWTheme.background)
         .disabled(busy)
@@ -194,6 +196,14 @@ private struct SpotlightEditor:View {
                     TextField("Vurgu rengi (#RRGGBB)",text:$banner.accent)
                     Toggle("Favori butonu",isOn:$banner.showFavorite)
                     Toggle("Seri hakkında butonu",isOn:$banner.showDetails)
+                }
+                if banner.kind=="promo" {
+                    Section("Yönlendirme"){
+                        Picker("Hedef",selection:Binding(get:{banner.destination ?? "series"},set:{banner.destination=$0})){Text("Seri").tag("series");Text("Bölüm").tag("chapter");Text("Harici bağlantı").tag("external")}
+                        if banner.destination=="chapter"{TextField("Bölüm kimliği",value:$banner.chapterId,format:.number).keyboardType(.numberPad)}
+                        if banner.destination=="external"{TextField("Güvenli HTTPS bağlantısı",text:Binding(get:{banner.externalUrl ?? ""},set:{banner.externalUrl=$0})).textInputAutocapitalization(.never)}
+                        Picker("Konum",selection:Binding(get:{banner.placement ?? "top"},set:{banner.placement=$0})){Text("Üst").tag("top");Text("Orta").tag("middle");Text("Alt").tag("bottom")}
+                    }
                 }
                 Section("Yayınlama"){
                     Picker("Görünürlük",selection:$banner.platform){Text("iOS").tag("mobile");Text("Web").tag("web");Text("Her ikisi").tag("both")}

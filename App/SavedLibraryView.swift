@@ -25,6 +25,7 @@ struct SavedLibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if let notice=api.libraryNotice { Text(notice).font(.caption).foregroundStyle(.orange) }
                 Picker("Kütüphane", selection: $selection) {
                     Text("Kaydedilenler (\(api.favoriteIDs.count))").tag(0)
                     Text("Geçmiş (\(history.count))").tag(1)
@@ -105,8 +106,10 @@ struct SavedLibraryView: View {
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task(id: api.favoriteIDs) { await load() }
+        .onChange(of:api.user?.id){_ in saved=[];history=[];Task{await load()}}
+        .onChange(of:api.libraryRevision){_ in history=api.localHistory()}
         .onAppear { history = api.localHistory() }
-        .refreshable { await load() }
+        .refreshable { await api.syncLibrary();await load() }
     }
 
     private var emptyLibrary: some View {

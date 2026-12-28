@@ -11,10 +11,17 @@ struct SpotlightConfiguration: Codable {
     var revision: Int
     var settings: SpotlightSettings
     var items: [SpotlightBanner]
+    var promotions:[SpotlightBanner]?
+    var home:[HomeSection]?
 }
 struct SpotlightBanner: Codable, Identifiable, Equatable {
     var id = UUID().uuidString.lowercased()
     var seriesId: Int
+    var kind:String? = "spotlight"
+    var destination:String? = "series"
+    var chapterId:Int? = nil
+    var externalUrl:String? = nil
+    var placement:String? = "top"
     var title = ""
     var description = ""
     var image = ""
@@ -57,6 +64,7 @@ struct SpotlightMutation: Encodable {
     var id: String? = nil
     var ids: [String]? = nil
     var settings: SpotlightSettings? = nil
+    var home:[HomeSection]? = nil
 }
 struct SpotlightUpload: Decodable { let url: String }
 struct SpotlightCapability: Decodable { let allowed: Bool }
@@ -66,4 +74,32 @@ extension Color {
         guard value.count == 7, value.first == "#", let n = UInt32(value.dropFirst(), radix: 16) else { return fallback }
         return Color(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255, blue: Double(n & 255) / 255)
     }
+}
+
+struct HomeSection:Codable,Identifiable,Equatable {
+    var key:String
+    var title=""
+    var enabled=true
+    var seriesIds:[Int]=[]
+    var id:String{key}
+    var label:String {
+        if !title.isEmpty{return title}
+        switch key{case "spotlight":return "Spotlight";case "promotions":return "Duyurular";case "continue":return "Okumaya devam et";case "new":return "Yeni eklenenler";case "updates":return "Son güncellenenler";case "weekly":return "Haftanın popülerleri";case "recommendations":return "Sana özel";case "popular":return "Popüler seriler";case "editor":return "Editörün seçtikleri";default:return "Koleksiyon"}
+    }
+    static var defaults:[Self]{["spotlight","promotions","continue","new","updates","weekly","recommendations","popular","editor"].map{Self(key:$0)}}
+}
+struct StudioDashboardData:Decodable{
+    let seriesCount:Int
+    let chapterCount:Int
+    let activeSpotlights:Int
+    let activePromotions:Int
+    let drafts:Int
+    let scheduled:Int
+    let logs:[StudioLog]
+}
+struct StudioLog:Decodable,Identifiable{
+    let id:Int
+    let action:String
+    let details:String?
+    let createdAt:String?
 }

@@ -15,6 +15,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
+                if let notice=api.libraryNotice{Text(notice).font(.caption).foregroundStyle(.orange).padding(.horizontal,16)}
                 if api.offlineCatalog {
                     Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(.caption).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
                 }
@@ -35,20 +36,8 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 18)
                     }.buttonStyle(.plain)
                 }
-                let items = spotlightItems
-                if !items.isEmpty {
-                    Showcase(items: items, settings: spotlight?.settings ?? SpotlightSettings(), tint: $artworkColor)
-                        .id(items.map { $0.banner.id }.joined(separator: ",") + String(spotlight?.revision ?? 0))
-                }
-                if !history.isEmpty { resumeShelf }
-                if let data {
-                    let latest = data.latest ?? []
-                    shelf("Yeni eklenenler", items: Array((data.newSeries ?? []).prefix(10)))
-                    if !latest.isEmpty { updates(latest) }
-                    shelf("Haftanın popülerleri", items: data.trending ?? [])
-                    shelf("Sana özel", items: api.recommendations())
-                    if let popular = data.popular, popular.count > 1 { shelf("Popüler seriler", items: popular) }
-                    shelf("Editörün seçimi", items: data.editorsPicks ?? [])
+                ForEach(spotlight?.home ?? HomeSection.defaults) { section in
+                    if section.enabled { homeSection(section) }
                 }
             }.padding(.top,6).padding(.bottom,26)
         }
@@ -70,12 +59,33 @@ struct HomeView: View {
         .refreshable { api.refreshCatalog(); await load(); await loadSpotlight(force: true) }
         .task { if data == nil { await load() }; await loadSpotlight() }
         .onAppear { history = api.localHistory(); Task { await loadSpotlight() } }
+        .onChange(of:api.user?.id){_ in history=api.localHistory()}
+        .onChange(of:api.libraryRevision){_ in history=api.localHistory()}
     }
 
-    private func updates(_ items: [SeriesCard]) -> some View {
+    @ViewBuilder private func homeSection(_ section: HomeSection) -> some View {
+        switch section.key {
+        case "spotlight":
+            let items=spotlightItems
+            if !items.isEmpty{Showcase(items:items,settings:spotlight?.settings ?? SpotlightSettings(),tint:$artworkColor).id(items.map{$0.banner.id}.joined(separator:",")+String(spotlight?.revision ?? 0))}
+        case "promotions":
+            let banners=(spotlight?.promotions ?? []).compactMap{banner in spotlightSeries.first{Int($0.id)==banner.seriesId}.map{(banner,$0)}}
+            if !banners.isEmpty{VStack(alignment:.leading,spacing:10){Text(section.label).font(.title3.bold()).padding(.horizontal,16);ForEach(banners.indices,id:\.self){idx in SpotlightSlide(banner:banners[idx].0,item:banners[idx].1).frame(height:270).clipShape(RoundedRectangle(cornerRadius:12)).padding(.horizontal,16)}}}
+        case "continue": if !history.isEmpty{resumeShelf(title:section.label)}
+        case "updates": if let items=data?.latest,!items.isEmpty{updates(items,title:section.label)}
+        case "new": shelf(section.label,items:Array((data?.newSeries ?? []).prefix(10)))
+        case "weekly": shelf(section.label,items:data?.trending ?? [])
+        case "recommendations": shelf(section.label,items:api.recommendations())
+        case "popular": shelf(section.label,items:data?.popular ?? [])
+        case "editor": shelf(section.label,items:data?.editorsPicks ?? [])
+        default: shelf(section.label,items:section.seriesIds.compactMap{id in spotlightSeries.first{Int($0.id)==id}})
+        }
+    }
+
+    private func updates(_ items:[SeriesCard],title:String) -> some View {
         LazyVStack(spacing: 8) {
             HStack {
-                Text("Son güncellenenler").font(.title3.bold())
+                Text(title).font(.title3.bold())
                 Spacer()
                 if items.count > 4 {
                     Button(showAllUpdates ? "Daha az" : "Daha fazla") { showAllUpdates.toggle() }
@@ -106,9 +116,9 @@ struct HomeView: View {
         }.padding(.horizontal,18)
     }
 
-    private var resumeShelf: some View {
+    private func resumeShelf(title:String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Okumaya devam et").font(.title3.bold()).padding(.horizontal, 18)
+            Text(title).font(.title3.bold()).padding(.horizontal, 18)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(Array(history.prefix(8))) { item in

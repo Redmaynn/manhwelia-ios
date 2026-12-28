@@ -3,6 +3,8 @@ import UIKit
 
 struct ReaderView: View {
     @EnvironmentObject private var api: ManhweliaAPI
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     let series: SeriesCard
     let chapter: Chapter
     @AppStorage("mw_reader_layout") private var layout = "vertical"
@@ -27,6 +29,15 @@ struct ReaderView: View {
     @State private var bookmark = 0
     @State private var chapterFilter = ""
     @State private var appliedAccountSettings = false
+    @AppStorage("mw-reader-keep-awake") private var keepAwake=true
+    @AppStorage("mw-reader-auto-next") private var autoNext=false
+    @AppStorage("mw-reader-zoom") private var zoom=1.0
+    @State private var sortAscending=true
+    @State private var loadedPages=Set<Int>()
+    @State private var complete=false
+    @State private var completing=false
+    @State private var completionMessage:String?
+    @State private var endVisible=false
 
     private var readerBackground: Color {
         switch bgChoice { case "black": return .black; case "paper": return Color(red: 0.93, green: 0.91, blue: 0.85); default: return MWTheme.background }
@@ -58,6 +69,7 @@ struct ReaderView: View {
                 VStack(spacing: 0) {
                     readingStrip(reader)
                     HStack {
+                        Button { if layout=="vertical"{autoScroll.toggle()} } label: {Image(systemName:autoScroll ? "pause.circle.fill":"play.circle").frame(width:44,height:44)}.disabled(layout != "vertical").accessibilityLabel("Otomatik kaydırma")
                         Button { openChapter(reader.prevChapter) } label: {
                             Image(systemName: "backward.end.fill").frame(width: 44,height: 44)
                         }.disabled(reader.prevChapter == nil).accessibilityLabel("Önceki bölüm")
@@ -76,7 +88,7 @@ struct ReaderView: View {
         }
         .sheet(isPresented: $showChapters) {
             NavigationStack {
-                List((data?.allChapters ?? []).filter {
+                List((sortAscending ? (data?.allChapters ?? []) : Array((data?.allChapters ?? []).reversed())).filter {
                     chapterFilter.isEmpty || $0.chapterNumber.formatted().contains(chapterFilter) || $0.title.localizedCaseInsensitiveContains(chapterFilter)
                 }) { target in
                     Button {
@@ -87,21 +99,23 @@ struct ReaderView: View {
                             Text("Bölüm \(target.chapterNumber.formatted())")
                             Text(target.title).font(.caption).foregroundStyle(MWTheme.muted).lineLimit(1)
                             Spacer()
-                            if target.id == data?.chapter.id { Image(systemName: "checkmark") }
+                            if target.id == data?.chapter.id { Image(systemName: "play.circle.fill").foregroundStyle(MWTheme.purple) }
+                            else if api.isCompleted(target.id){Image(systemName:"checkmark.circle.fill").foregroundStyle(MWTheme.mint)}
                         }
                     }
                 }.searchable(text: $chapterFilter,prompt: "Bölüm ara")
                 .navigationTitle("Bölümler").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Kapat") { showChapters = false } }
+                .toolbar { Button("Kapat") { showChapters = false };Button{sortAscending.toggle()}label:{Image(systemName:"arrow.up.arrow.down")}.accessibilityLabel("Bölüm sırasını değiştir") }
             }.presentationDetents([.medium,.large])
         }
         .statusBarHidden(!showControls)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
-        .navigationTitle(data.map { "Bölüm \($0.chapter.chapterNumber.formatted())" } ?? chapter.label)
+        .navigationTitle(data.map { "\($0.series.title) · Bölüm \($0.chapter.chapterNumber.formatted())" } ?? chapter.label)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { showComments = true } label: { Image(systemName: "text.bubble") }.accessibilityLabel("Yorumlar")
+                Button { showChapters=true } label:{Image(systemName:"list.bullet")}.accessibilityLabel("Bölümler")
                 Button { showSettings = true } label: { Image(systemName: "textformat.size") }.accessibilityLabel("Okuyucu ayarları")
             }
         }
@@ -112,6 +126,8 @@ struct ReaderView: View {
                 .presentationDetents([.medium, .large])
         }
         .task(id: activeSlug) { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) }
+        .task(id:"\(keepAwake)-\(phase)"){UIApplication.shared.isIdleTimerDisabled=keepAwake && phase == .active}
+        .onDisappear{UIApplication.shared.isIdleTimerDisabled=false}
         .task(id: "\(data?.chapter.id ?? "")-\(currentPage)") {
             guard data != nil, !restoring else { return }
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -123,7 +139,7 @@ struct ReaderView: View {
 
     private func readingStrip(_ reader: ReaderPayload) -> some View {
         let page = Int(previewPage ?? Double(currentPage))
-        let key = "mw-bookmark-" + reader.chapter.id
+        let key = api.storageKey("bookmark-" + reader.chapter.id)
         return HStack(spacing: 12) {
             Menu {
                 Button("Sayfa \(currentPage) için yer imi koy") {
@@ -168,19 +184,16 @@ struct ReaderView: View {
             ScrollView {
                 LazyVStack(spacing: CGFloat(pageGap)) {
                     ForEach(images) { page in
-                        ReaderImage(url: api.url(page.url), page: page.pageOrder, active: abs(page.pageOrder - currentPage) <= 2)
+                        ReaderImage(url: api.url(page.url), page: page.pageOrder, active: abs(page.pageOrder - currentPage) <= 2,zoom:zoom) {loadedPages.insert(page.pageOrder)}
                             .id(page.id)
                             .background(GeometryReader { box in
                                 Color.clear.preference(key: PageFrames.self, value: [page.pageOrder: box.frame(in: .named("reading"))])
                             })
                     }
-                    if let next = reader.nextChapter {
-                        Button { openChapter(next) } label: {
-                            Label("Sonraki bölüm", systemImage: "arrow.right").font(.headline).frame(maxWidth: .infinity).padding()
-                        }.buttonStyle(.borderedProminent).tint(MWTheme.purple).padding(20)
-                    }
+                    chapterEnd(reader).background(GeometryReader{box in Color.clear.preference(key:ReaderEndFrame.self,value:box.frame(in:.named("reading")))})
                 }
                 .padding(.bottom, 12)
+                .background(ReadingAutoScroller(enabled:autoScroll && phase == .active && !restoring && !showSettings && !showComments && !showChapters && !endVisible,speed:autoScrollSpeed).frame(width:0,height:0))
             }
             .coordinateSpace(name: "reading")
             .onPreferenceChange(PageFrames.self) { frames in
@@ -188,6 +201,11 @@ struct ReaderView: View {
                       visible != currentPage else { return }
                 scheduleProgress(page: visible, count: images.count)
             }
+            .onPreferenceChange(ReaderEndFrame.self){frame in
+                endVisible=frame.minY<UIScreen.main.bounds.height && frame.maxY>0
+                if autoNext && endVisible && currentPage==images.count && loadedPages.contains(images.count) && !completing && !complete {Task{await finish(reader,advance:true)}}
+            }
+            .onTapGesture(count:2){zoom=zoom>1 ? 1:1.6}
             .onTapGesture { showControls.toggle() }
             .task(id: jumpID) {
                 let target = currentPage
@@ -200,17 +218,7 @@ struct ReaderView: View {
                     try? await Task.sleep(nanoseconds: 300_000_000)
                 }
             }
-            .task(id: autoScroll) {
-                guard autoScroll else { return }
-                while !Task.isCancelled {
-                    let delay = UInt64(max(1.0, 8.0 - autoScrollSpeed) * 1_000_000_000)
-                    try? await Task.sleep(nanoseconds: delay)
-                    if Task.isCancelled { break }
-                    if restoring || previewPage != nil || showSettings || showComments || showChapters || currentPage == images.count { continue }
-                    let next = min(images.count, max(currentPage + 1, 1))
-                    if let target = images.first(where: { $0.pageOrder == next }) { withAnimation(.linear(duration: 0.4)) { proxy.scrollTo(target.id, anchor: .top) } }
-                }
-            }
+
         }
     }
 
@@ -223,7 +231,7 @@ struct ReaderView: View {
                 let ordered = direction == "rtl" ? Array(visible.reversed()) : visible
                 HStack(spacing: 0) {
                     ForEach(ordered) { page in
-                        ReaderImage(url: api.url(page.url), page: page.pageOrder)
+                        ReaderImage(url: api.url(page.url), page: page.pageOrder) {loadedPages.insert(page.pageOrder)}
                             .frame(width: geo.size.width / CGFloat(max(1, visible.count)), height: geo.size.height)
                     }
                 }
@@ -238,6 +246,7 @@ struct ReaderView: View {
                 stepPage(forward ? 1 : -1, reader: reader)
             })
             if showControls { pageControls(reader) }
+            if currentPage+(layout=="double" ? 1:0)>=images.count && loadedPages.contains(images.count){chapterEnd(reader).padding(.bottom,4)}
         }
     }
 
@@ -266,7 +275,7 @@ struct ReaderView: View {
 
     private func openChapter(_ target: ChapterReference?) {
         guard let target else { return }
-        currentPage = 1
+        currentPage = 1;loadedPages=[];complete=false;completionMessage=nil;endVisible=false
         data = nil
         loading = true
         activeSlug = target.slug
@@ -287,7 +296,8 @@ struct ReaderView: View {
             let response = try await api.reader(seriesSlug: series.slug, chapterSlug: slug)
             try Task.checkCancellation()
             previewPage = nil
-            bookmark = UserDefaults.standard.integer(forKey: "mw-bookmark-" + response.chapter.id)
+            bookmark = UserDefaults.standard.integer(forKey:api.storageKey("bookmark-"+response.chapter.id))
+            complete=api.isCompleted(response.chapter.id);loadedPages=[];endVisible=false
             if bookmark > response.images.count { bookmark = 0 }
             data = response
             restoring = layout == "vertical"
@@ -296,14 +306,30 @@ struct ReaderView: View {
         loading = false
     }
 
+    private func chapterEnd(_ reader:ReaderPayload)->some View{
+        VStack(spacing:10){
+            Text(complete ? "Bölüm tamamlandı":"Bölüm sonu").font(.headline)
+            if let completionMessage{Text(completionMessage).font(.caption).foregroundStyle(.orange)}
+            if !complete{Button(completing ? "Kaydediliyor…":"Okumayı tamamla"){Task{await finish(reader,advance:false)}}.buttonStyle(.borderedProminent).disabled(completing || !loadedPages.contains(images.count))}
+            HStack{Button("Önceki bölüm"){openChapter(reader.prevChapter)}.disabled(reader.prevChapter==nil);Spacer();SaveButton(item:series);Spacer();Button("Sonraki bölüm"){openChapter(reader.nextChapter)}.disabled(reader.nextChapter==nil)}.font(.subheadline.bold())
+            if reader.nextChapter==nil{Text("Yayımlanmış başka bölüm yok.").font(.caption).foregroundStyle(MWTheme.muted)}
+            Button("Seriye dön"){dismiss()}.font(.caption.bold())
+        }.padding(16).frame(maxWidth:.infinity).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:12)).padding(12)
+    }
+    private func finish(_ reader:ReaderPayload,advance:Bool) async{
+        guard !completing,!complete,loadedPages.contains(images.count) else{return}
+        completing=true;defer{completing=false}
+        do{try await api.markCompleted(reader.chapter.id);complete=true;completionMessage=nil;if advance,let next=reader.nextChapter{openChapter(next)}}catch{completionMessage=error.localizedDescription}
+    }
+
     private func scheduleProgress(page: Int, count: Int) {
         guard let id = data?.chapter.id else { return }
         currentPage = page
-        let defaults = UserDefaults.standard
-        if defaults.integer(forKey: "mw-page-\(id)") != page { defaults.set(page, forKey: "mw-page-\(id)") }
-        if defaults.integer(forKey: "mw-count-\(id)") != count { defaults.set(count, forKey: "mw-count-\(id)") }
+        api.saveProgress(seriesId:series.id,chapterId:id,page:page,pageCount:count)
     }
 }
+
+private struct ReaderEndFrame:PreferenceKey{static var defaultValue=CGRect(x:0,y:100000,width:0,height:0);static func reduce(value:inout CGRect,nextValue:()->CGRect){value=nextValue()}}
 
 private struct PageFrames: PreferenceKey {
     static var defaultValue: [Int: CGRect] = [:]
@@ -316,6 +342,8 @@ private struct ReaderImage: View {
     let url: URL?
     let page: Int
     var active = true
+    var zoom=1.0
+    var onReady:()->Void = {}
     @State private var image: UIImage?
     @State private var aspect: CGFloat?
     @State private var failed = false
@@ -323,9 +351,7 @@ private struct ReaderImage: View {
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .accessibilityLabel("Sayfa \(page)")
-                    .accessibilityIdentifier("reader-page-\(page)")
+                if zoom>1.01{ScrollView(.horizontal,showsIndicators:false){Image(uiImage:image).resizable().scaledToFit().frame(width:UIScreen.main.bounds.width*CGFloat(zoom)).accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")}}else{Image(uiImage: image).resizable().scaledToFit().frame(maxWidth:.infinity).accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")}
             }
             else if failed || url == nil {
                 Button { retry += 1 } label: {
@@ -343,7 +369,7 @@ private struct ReaderImage: View {
                 let result = try await ArtworkCache.shared.image(from: url)
                 if !Task.isCancelled {
                     if result.size.height > 0 { aspect = result.size.width / result.size.height }
-                    image = result
+                    image = result;onReady()
                 }
             } catch { if !Task.isCancelled { failed = true } }
         }
@@ -361,6 +387,9 @@ struct ReaderSettingsView: View {
     @Binding var background: String
     @Binding var gap: Double
     @Binding var dim: Double
+    @AppStorage("mw-reader-keep-awake") private var keepAwake=true
+    @AppStorage("mw-reader-auto-next") private var autoNext=false
+    @AppStorage("mw-reader-zoom") private var zoom=1.0
 
     var body: some View {
         NavigationStack {
@@ -380,6 +409,9 @@ struct ReaderSettingsView: View {
                     Label("Karartma %\(Int(dim * 100))", systemImage: "moon.stars")
                     Slider(value: $dim, in: 0...0.65, step: 0.05).tint(MWTheme.purple)
                 }
+                Toggle("Ekranı açık tut",isOn:$keepAwake)
+                Toggle("Bölüm sonunda otomatik geç",isOn:$autoNext)
+                if layout=="vertical"{VStack(alignment:.leading){Text("Yakınlaştırma \(Int(zoom*100))%");Slider(value:$zoom,in:1...2,step:0.1)}}
                 Picker("Arka plan", selection: $background) { Text("Koyu mor").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
             }
             .scrollContentBackground(.hidden).background(MWTheme.background)

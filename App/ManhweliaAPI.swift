@@ -4,11 +4,13 @@ import Combine
 enum ManhweliaError: LocalizedError {
     case invalidURL
     case server(String)
+    case http(Int,String)
 
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "İstek adresi oluşturulamadı."
         case .server(let message): return message
+        case .http(_,let message): return message
         }
     }
 }
@@ -22,9 +24,17 @@ final class ManhweliaAPI: ObservableObject {
     @Published private(set) var csrfToken: String?
     @Published private(set) var authChecked = false
     @Published private(set) var authCapabilities: AuthCapabilities?
-    @Published private(set) var favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: "mw-favorites") ?? [])
+    @Published private(set) var favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: "mw-v2-guest-favorites") ?? [])
     @Published private(set) var offlineCatalog = false
     @Published private(set) var canManageSpotlight = false
+    @Published private(set) var pendingFavoriteIDs=Set<String>()
+    @Published private(set) var libraryNotice:String?
+    @Published private(set) var libraryRevision=0
+    private var libraryChecking=false
+    private var authEpoch=0
+    private var sessionChecking=false
+    private var lastSessionCheck=Date.distantPast
+    private var nativeCookie=SessionVault.load()
     private var spotlightCache: (date: Date, value: SpotlightConfiguration)?
     private var spotlightRequest: Task<SpotlightConfiguration, Error>?
 
@@ -76,6 +86,7 @@ final class ManhweliaAPI: ObservableObject {
         config.timeoutIntervalForResource = 90
         session = URLSession(configuration: config)
         decoder.keyDecodingStrategy = .convertFromSnakeCase
+        if let nativeCookie,let cookie=HTTPCookie(properties:[.name:"manhwelia.sid",.value:nativeCookie.token,.domain:"manhwelia.com",.path:"/",.secure:"TRUE",.expires:nativeCookie.expires]) { HTTPCookieStorage.shared.setCookie(cookie) }
     }
 
     func url(_ value: String?) -> URL? {
@@ -86,51 +97,93 @@ final class ManhweliaAPI: ObservableObject {
         return URL(string: value, relativeTo: Self.origin)?.absoluteURL
     }
 
-    func loadSession() async {
-        defer { authChecked = true }
-        do {
-            let response: AuthResponse = try await request("/api/auth/me")
-            user = response.user
-            csrfToken = response.csrfToken
-            authCapabilities = response.authCapabilities
-            await checkSpotlightAccess()
-        } catch {
-            user = nil
-            csrfToken = nil
-            authCapabilities = nil
-            canManageSpotlight = false
+    func storageKey(_ name: String) -> String {
+        "mw-v2-" + (user?.id ?? "guest") + "-" + name
+    }
+
+    private func applyUser(_ updated: AuthUser?) {
+        let changed = user?.id != updated?.id
+        user = updated
+        if changed {
+            favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: storageKey("favorites")) ?? [])
+            libraryNotice = nil
         }
+        if updated == nil { canManageSpotlight = false }
     }
 
-    func login(identifier: String, password: String, totpCode: String?, turnstileToken: String?) async throws -> Bool {
-        var body: [String: Any] = ["identifier": identifier, "password": password]
-        if let totpCode, !totpCode.isEmpty { body["totpCode"] = totpCode }
-        if let turnstileToken, !turnstileToken.isEmpty { body["turnstileToken"] = turnstileToken }
-        let response: LoginResponse = try await request("/api/auth/login", method: "POST", body: body)
-        if response.requiresTwoFactor == true { return false }
-        csrfToken = response.csrfToken
-        user = response.user
-        if user == nil { await loadSession() } else { await checkSpotlightAccess() }
-        return user != nil
+    private func persistCookie(_ response: HTTPURLResponse) {
+        guard let origin = response.url, origin.scheme == "https", origin.host == Self.origin.host else { return }
+        let headers = response.allHeaderFields.reduce(into:[String:String]()) { result, item in
+            if let key=item.key as? String, let value=item.value as? String { result[key]=value }
+        }
+        guard let cookie=HTTPCookie.cookies(withResponseHeaderFields:headers,for:origin).first(where:{$0.name=="manhwelia.sid"}),
+              let expires=cookie.expiresDate else { return }
+        let saved=NativeSessionCookie(token:cookie.value,expires:expires)
+        guard saved.valid else{return}
+        nativeCookie=saved;SessionVault.save(saved);HTTPCookieStorage.shared.setCookie(cookie)
     }
 
-    func register(username: String, email: String, password: String, turnstileToken: String?) async throws {
-        var body: [String: Any] = ["username": username, "email": email, "password": password, "language": "tr"]
-        if let turnstileToken, !turnstileToken.isEmpty { body["turnstileToken"] = turnstileToken }
-        let response: LoginResponse = try await request("/api/auth/register", method: "POST", body: body)
-        csrfToken = response.csrfToken
-        user = response.user
-        await loadSession()
+    private func clearSession() {
+        nativeCookie=nil;SessionVault.clear()
+        HTTPCookieStorage.shared.cookies?.filter{$0.name=="manhwelia.sid" && $0.domain.trimmingCharacters(in:CharacterSet(charactersIn:"."))=="manhwelia.com"}.forEach{HTTPCookieStorage.shared.deleteCookie($0)}
+        csrfToken=nil;authCapabilities=nil;applyUser(nil)
+    }
+
+    func loadSession() async {
+        guard !sessionChecking,Date().timeIntervalSince(lastSessionCheck)>120 else{return}
+        lastSessionCheck=Date()
+        sessionChecking=true
+        let epoch=authEpoch
+        defer { sessionChecking=false;authChecked=true }
+        do {
+            let response:AuthResponse=try await request("/api/auth/me")
+            guard epoch==authEpoch else{return}
+            guard let current=response.user else{clearSession();return}
+            applyUser(current);csrfToken=response.csrfToken;authCapabilities=response.authCapabilities
+            if let cookie=nativeCookie,cookie.expires.timeIntervalSinceNow<7*86400 {
+                let _:EmptyResponse = try await request("/api/auth/refresh",method:"POST",body:[:])
+            }
+            guard epoch==authEpoch else{return}
+            await checkSpotlightAccess()
+            await syncLibrary()
+        } catch let error as ManhweliaError {
+            guard epoch==authEpoch else{return}
+            if case .http(let status,_) = error, status==401 || status==403 {clearSession()}
+        } catch {}
+    }
+
+    func login(identifier:String,password:String,totpCode:String?,turnstileToken:String?) async throws->Bool {
+        authEpoch += 1
+        let epoch=authEpoch
+        var payload:[String:Any]=["identifier":identifier.trimmingCharacters(in:.whitespacesAndNewlines),"password":password,"remember":true]
+        if let totpCode,!totpCode.isEmpty{payload["totpCode"]=totpCode}
+        if let turnstileToken,!turnstileToken.isEmpty{payload["turnstileToken"]=turnstileToken}
+        let response:LoginResponse=try await request("/api/auth/login",method:"POST",body:payload)
+        if response.requiresTwoFactor==true{return false}
+        let verified:AuthResponse=try await request("/api/auth/me")
+        guard epoch==authEpoch,let account=verified.user,account.id==response.user?.id else{throw ManhweliaError.server("Oturum doğrulanamadı. Tekrar giriş yap.")}
+        applyUser(account);csrfToken=verified.csrfToken;authChecked=true
+        await checkSpotlightAccess();await syncLibrary()
+        return true
+    }
+
+    func register(username:String,email:String,password:String,acceptTerms:Bool,turnstileToken:String?) async throws {
+        authEpoch += 1
+        let epoch=authEpoch
+        var payload:[String:Any]=["username":username,"email":email,"password":password,"language":"tr","acceptTerms":acceptTerms,"remember":true]
+        if let turnstileToken,!turnstileToken.isEmpty{payload["turnstileToken"]=turnstileToken}
+        let response:LoginResponse=try await request("/api/auth/register",method:"POST",body:payload)
+        let verified:AuthResponse=try await request("/api/auth/me")
+        guard epoch==authEpoch,let account=verified.user,account.id==response.user?.id else{throw ManhweliaError.server("Kayıt oluşturuldu ancak oturum doğrulanamadı. Giriş yap.")}
+        applyUser(account);csrfToken=verified.csrfToken;authChecked=true
+        await checkSpotlightAccess();await syncLibrary()
     }
 
     func logout() async {
-        do { let _: EmptyResponse = try await request("/api/auth/logout", method: "POST", body: [:]) } catch { }
-        HTTPCookieStorage.shared.cookies?.filter { $0.domain.contains("manhwelia.com") }.forEach {
-            HTTPCookieStorage.shared.deleteCookie($0)
-        }
-        user = nil
-        canManageSpotlight = false
-        csrfToken = nil
+        authEpoch += 1
+        do { let _:EmptyResponse=try await request("/api/auth/logout",method:"POST",body:[:]) }
+        catch { libraryNotice="Sunucuya ulaşılamadı; cihazdaki oturum kapatıldı." }
+        clearSession()
     }
 
     func series(page: Int = 1, query: String = "", sort: String = "updated") async throws -> SeriesPage {
@@ -252,27 +305,77 @@ final class ManhweliaAPI: ObservableObject {
         let info = result.chapter
         let series = SeriesCard(id: String(info.seriesId), slug: String(info.seriesId), title: info.seriesTitle, description: nil, type: nil, status: nil, coverUrl: PagesSeries.image(info.seriesCover), bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
         let chapter = ReaderChapter(id: String(info.id), seriesId: String(info.seriesId), chapterNumber: info.chapterNumber, title: info.title ?? "", slug: String(info.id), pageCount: result.pages.count)
-        let images = result.pages.sorted { $0.number < $1.number }.enumerated().map { index, page in ChapterImage(id: String(page.id), pageOrder: index + 1, url: page.url, width: nil, height: nil) }
-        let local = UserDefaults.standard.integer(forKey: "mw-page-\(id)")
+        var seen=Set<Int>()
+        let images = result.pages.sorted { ($0.number,$0.id) < ($1.number,$1.id) }.filter{seen.insert($0.id).inserted}.enumerated().map { index, page in ChapterImage(id: String(page.id), pageOrder: index + 1, url: page.url, width: nil, height: nil) }
+        let local = progress(for:String(id))
         let recent = ReadingHistoryItem(id: String(info.id), seriesId: series.id, seriesSlug: series.slug, seriesTitle: series.title, coverUrl: series.coverUrl, chapterId: chapter.id, chapterNumber: chapter.chapterNumber, chapterSlug: chapter.slug, chapterTitle: chapter.title)
         var history = localHistory().filter { $0.seriesId != series.id }
         history.insert(recent, at: 0)
-        if let encoded = try? JSONEncoder().encode(Array(history.prefix(30))) {
-            UserDefaults.standard.set(encoded, forKey: "mw-local-history")
-        }
+        writeHistory(history);libraryRevision += 1
         return ReaderPayload(series: series, chapter: chapter, images: images, savedProgress: local > 0 ? SavedProgress(lastPage: local, scrollPercent: nil, isCompleted: nil) : nil, prevChapter: result.previous?.reference, nextChapter: result.next?.reference, allChapters: result.chapters.map(\.reference))
     }
 
     func localHistory() -> [ReadingHistoryItem] {
-        guard let data = UserDefaults.standard.data(forKey: "mw-local-history") else { return [] }
-        return (try? JSONDecoder().decode([ReadingHistoryItem].self, from: data)) ?? []
+        guard let data=UserDefaults.standard.data(forKey:storageKey("history")) else{return []}
+        return (try? JSONDecoder().decode([ReadingHistoryItem].self,from:data)) ?? []
     }
 
-    func toggleLocalFavorite(_ id: String) {
-        if favoriteIDs.contains(id) { favoriteIDs.remove(id) } else { favoriteIDs.insert(id) }
-        UserDefaults.standard.set(Array(favoriteIDs), forKey: "mw-favorites")
+    private func writeHistory(_ history:[ReadingHistoryItem]){
+        if let bytes=try? JSONEncoder().encode(Array(history.prefix(100))){UserDefaults.standard.set(bytes,forKey:storageKey("history"))}
     }
 
+    func syncLibrary() async {
+        guard let account=user?.id,!libraryChecking else{return}
+        libraryChecking=true
+        defer{libraryChecking=false}
+        do{
+            let result:MobileLibrary=try await request("/api/mobile/library")
+            guard user?.id==account else{return}
+            favoriteIDs=Set(result.favorites.map(String.init))
+            UserDefaults.standard.set(Array(favoriteIDs),forKey:storageKey("favorites"))
+            var history=localHistory()
+            let localIDs=Set(history.map(\.chapterId))
+            for row in result.history {
+                let item=row.item
+                if !localIDs.contains(item.chapterId) && !history.contains(where:{$0.seriesId==item.seriesId}){history.append(item)}
+                UserDefaults.standard.set(true,forKey:storageKey("complete-"+item.chapterId))
+                if progress(for:item.chapterId)==0 && row.pageCount>0 {
+                    UserDefaults.standard.set(row.pageCount,forKey:storageKey("page-"+item.chapterId))
+                    UserDefaults.standard.set(row.pageCount,forKey:storageKey("count-"+item.chapterId))
+                }
+            }
+            writeHistory(history);libraryRevision += 1;libraryNotice=nil
+        }catch{if user?.id==account{libraryNotice="Kütüphane eşitlenemedi. \(error.localizedDescription)"}}
+    }
+
+    func toggleLocalFavorite(_ id:String){
+        let next = !favoriteIDs.contains(id)
+        guard let account=user?.id else{
+            if next{favoriteIDs.insert(id)}else{favoriteIDs.remove(id)}
+            UserDefaults.standard.set(Array(favoriteIDs),forKey:storageKey("favorites"));return
+        }
+        guard let series=Int(id),!pendingFavoriteIDs.contains(id) else{return}
+        pendingFavoriteIDs.insert(id)
+        Task{
+            defer{pendingFavoriteIDs.remove(id)}
+            do{
+                let _:EmptyResponse=try await request("/api/mobile/library",method:"PATCH",body:["seriesId":series,"saved":next])
+                guard user?.id==account else{return}
+                if next{favoriteIDs.insert(id)}else{favoriteIDs.remove(id)}
+                UserDefaults.standard.set(Array(favoriteIDs),forKey:storageKey("favorites"));libraryNotice=nil
+            }catch{if user?.id==account{libraryNotice=error.localizedDescription}}
+        }
+    }
+
+    func isCompleted(_ id:String)->Bool{UserDefaults.standard.bool(forKey:storageKey("complete-"+id))}
+    func markCompleted(_ id:String) async throws {
+        if user != nil {
+            let account=user?.id
+            let _:EmptyResponse=try await request("/api/reader/"+id+"/complete",method:"POST",body:[:])
+            guard user?.id==account else{return}
+        }
+        UserDefaults.standard.set(true,forKey:storageKey("complete-"+id));libraryRevision += 1
+    }
     func savedSeries() async throws -> [SeriesCard] {
         try await catalogRows().filter { favoriteIDs.contains(String($0.id)) }.map(\.card)
     }
@@ -289,12 +392,13 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func progress(for chapterID: String) -> Int {
-        UserDefaults.standard.integer(forKey: "mw-page-\(chapterID)")
+        UserDefaults.standard.integer(forKey: storageKey("page-"+chapterID))
     }
 
     func progressFraction(for chapterID: String) -> Double {
-        let total = UserDefaults.standard.integer(forKey: "mw-count-\(chapterID)")
-        return total > 0 ? min(1, Double(progress(for: chapterID)) / Double(total)) : 0
+        if isCompleted(chapterID){return 1}
+        let total = UserDefaults.standard.integer(forKey: storageKey("count-"+chapterID))
+        return total > 0 ? min(0.99, Double(progress(for: chapterID)) / Double(total)) : 0
     }
 
     func library() async throws -> LibraryPayload { try await request("/api/library") }
@@ -334,9 +438,9 @@ final class ManhweliaAPI: ObservableObject {
         ])
     }
 
-    func saveProgress(seriesId: String, chapterId: String, page: Int, pageCount: Int) async {
-        UserDefaults.standard.set(page, forKey: "mw-page-\(chapterId)")
-        UserDefaults.standard.set(pageCount, forKey: "mw-count-\(chapterId)")
+    func saveProgress(seriesId: String, chapterId: String, page: Int, pageCount: Int) {
+        UserDefaults.standard.set(page, forKey: storageKey("page-"+chapterId))
+        UserDefaults.standard.set(pageCount, forKey: storageKey("count-"+chapterId))
     }
 
     func checkSpotlightAccess() async {
@@ -358,6 +462,8 @@ final class ManhweliaAPI: ObservableObject {
         return result
     }
 
+    func studioDashboard() async throws -> StudioDashboardData { try await request("/api/admin/spotlight?dashboard=1") }
+
     func studioSpotlight() async throws -> SpotlightConfiguration {
         try await request("/api/admin/spotlight")
     }
@@ -376,6 +482,7 @@ final class ManhweliaAPI: ObservableObject {
         guard let url = URL(string: "/api/admin/spotlight?upload=1", relativeTo: Self.origin)?.absoluteURL else { throw ManhweliaError.invalidURL }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
+        if let nativeCookie,nativeCookie.valid{req.setValue("manhwelia.sid="+nativeCookie.token,forHTTPHeaderField:"Cookie")}
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         req.setValue(Self.origin.absoluteString, forHTTPHeaderField: "Origin")
         if let csrfToken { req.setValue(csrfToken, forHTTPHeaderField: "X-CSRF-Token") }
@@ -394,8 +501,10 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     private func request<T: Decodable>(_ url: URL, method: String = "GET", body: [String: Any]? = nil) async throws -> T {
+        let requestEpoch=authEpoch
         var req = URLRequest(url: url)
         req.httpMethod = method
+        if url.scheme=="https",url.host==Self.origin.host,let nativeCookie,nativeCookie.valid{req.setValue("manhwelia.sid="+nativeCookie.token,forHTTPHeaderField:"Cookie")}
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(Self.origin.absoluteString, forHTTPHeaderField: "Origin")
@@ -409,8 +518,9 @@ final class ManhweliaAPI: ObservableObject {
             let message = (try? decoder.decode(APIErrorEnvelope.self, from: data).error?.message)
                 ?? (try? decoder.decode(ActionMessage.self, from: data).message)
                 ?? "İstek başarısız oldu (\(http.statusCode))."
-            throw ManhweliaError.server(message)
+            throw ManhweliaError.http(http.statusCode,message)
         }
+        if requestEpoch==authEpoch && ["/api/auth/login","/api/auth/register","/api/auth/refresh"].contains(url.path){persistCookie(http)}
         if T.self == EmptyResponse.self { return EmptyResponse() as! T }
         do { return try decoder.decode(T.self, from: data) }
         catch { throw ManhweliaError.server("Sunucu yanıtı uygulama biçimiyle uyuşmuyor.") }

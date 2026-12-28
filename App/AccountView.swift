@@ -12,6 +12,8 @@ struct AccountView: View {
     @State private var needsTwoFactor = false
     @State private var challengeVersion = 0
     @State private var mode: FormMode = .login
+    @State private var acceptTerms = false
+    @FocusState private var editingAuth: Bool
     @State private var busy = false
     @State private var message: String?
     @State private var cacheCleared = false
@@ -28,7 +30,11 @@ struct AccountView: View {
         ScrollView {
             VStack(spacing: 22) {
                 if api.user == nil {
-                    HStack { Brand(); Spacer() }.padding(.vertical, 8)
+                    ZStack(alignment:.bottomLeading) {
+                        Image("HomeArtwork").resizable().scaledToFill()
+                        LinearGradient(colors:[.clear,MWTheme.background.opacity(0.95)],startPoint:.top,endPoint:.bottom)
+                        VStack(alignment:.leading,spacing:6){Brand();Text("Hikâyene kaldığın yerden devam et").font(.subheadline.bold())}.padding(16)
+                    }.frame(height:148).frame(maxWidth:.infinity).clipped().clipShape(RoundedRectangle(cornerRadius:14))
                 }
                 if let user = api.user {
                     if let banner = user.bannerUrl, let url = api.url(banner) {
@@ -52,7 +58,7 @@ struct AccountView: View {
                                 .padding(14).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 13))
                         }
                         TextField(mode == .login ? "E-posta veya kullanıcı adı" : "E-posta", text: $identifier)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username).focused($editingAuth)
                                 .padding(12).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 10))
                         HStack {
                             Group {
@@ -76,10 +82,15 @@ struct AccountView: View {
                                 Text("Güvenlik doğrulaması şu anda kullanılamıyor.").font(.footnote).foregroundStyle(.orange)
                             }
                         }
+                        if mode == .register {
+                            Toggle("Kullanım koşullarını kabul ediyorum",isOn:$acceptTerms).font(.footnote)
+                            Link("Kullanım koşullarını oku",destination:URL(string:"https://manhwelia.com/legal#terms")!).font(.caption)
+                        }
                         if let message { Text(message).font(.footnote).foregroundStyle(.orange) }
                         Button {
                             Task {
-                                busy = true; message = nil
+                                busy = true; message = nil; editingAuth = false
+                                defer { busy = false }
                                 do {
                                     switch mode {
                                     case .login:
@@ -89,12 +100,11 @@ struct AccountView: View {
                                         if signedIn { password = ""; totpCode = "" }
                                         else { needsTwoFactor = true; turnstileToken = nil; challengeVersion += 1 }
                                     case .register:
-                                        try await api.register(username: username, email: identifier, password: password, turnstileToken: turnstileToken)
+                                        try await api.register(username: username, email: identifier, password: password, acceptTerms: acceptTerms, turnstileToken: turnstileToken)
                                         password = ""
                                     }
                                 }
                                 catch { message = error.localizedDescription }
-                                busy = false
                             }
                         } label: {
                             HStack { if busy { ProgressView().tint(.white) }; Text(submitTitle) }
@@ -112,7 +122,7 @@ struct AccountView: View {
                     }.padding(16).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
                 if api.canManageSpotlight {
-                    NavigationLink { SpotlightStudio() } label: {
+                    NavigationLink { StudioDashboard() } label: {
                         HStack {
                             Label("Manhwelia Studio", systemImage: "sparkles.tv")
                             Spacer()
@@ -151,6 +161,7 @@ struct AccountView: View {
                 .font(.caption).tint(MWTheme.muted)
             }.padding(20)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Hesap").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
@@ -165,7 +176,7 @@ struct AccountView: View {
     private func changeMode(_ next: FormMode) {
         guard !busy else { return }
         withAnimation(.easeInOut(duration: 0.2)) { mode = next }
-        password = ""; showPassword = false; message = nil; needsTwoFactor = false
+        password = ""; showPassword = false; message = nil; needsTwoFactor = false; acceptTerms = false
         totpCode = ""; turnstileToken = nil; challengeVersion += 1
     }
 
@@ -182,7 +193,7 @@ struct AccountView: View {
         case .login: return !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
         case .register:
             let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (3...24).contains(user.count) && user.range(of: "^[a-zA-Z0-9_]+$", options: .regularExpression) != nil && validEmail && validPassword
+            return (3...24).contains(user.count) && user.range(of: "^[a-zA-Z0-9_]+$", options: .regularExpression) != nil && validEmail && validPassword && acceptTerms
         }
     }
 

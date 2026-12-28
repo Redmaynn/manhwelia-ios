@@ -39,7 +39,7 @@ struct SaveButton: View {
             Image(systemName: saved ? "bookmark.fill" : "bookmark")
                 .font(.body.bold()).foregroundStyle(saved ? MWTheme.mint : Color.white)
                 .frame(width: 44,height: 44).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
+        }.buttonStyle(.plain).disabled(api.pendingFavoriteIDs.contains(item.id)).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
     }
 }
 
@@ -202,8 +202,7 @@ struct SpotlightSlide: View {
                     }
                     HStack(spacing: 7) {
                         if interactive {
-                            NavigationLink { ShowcaseReader(item: item) } label: { primary }
-                                .buttonStyle(.plain)
+                            if banner.kind=="promo",banner.destination=="external",let link=URL(string:banner.externalUrl ?? ""),link.scheme=="https"{Link(destination:link){primary}.buttonStyle(.plain)}else{NavigationLink{ShowcaseReader(item:item,targetID:banner.destination=="chapter" ? banner.chapterId:nil)}label:{primary}.buttonStyle(.plain)}
                             if banner.showFavorite { SaveButton(item: item) }
                             if banner.showDetails {
                                 NavigationLink(value: item) { detailLabel }.buttonStyle(.plain)
@@ -251,6 +250,7 @@ struct SpotlightCrop: View {
 private struct ShowcaseReader: View {
     @EnvironmentObject private var api: ManhweliaAPI
     let item: SeriesCard
+    var targetID:Int? = nil
     @State private var target: Chapter?
     @State private var message: String?
     @State private var retry = 0
@@ -273,7 +273,7 @@ private struct ShowcaseReader: View {
             do {
                 let chapters = try await api.detail(slug: item.slug).chapters
                 let recent = api.localHistory().first { $0.seriesId == item.id }
-                target = chapters.first { $0.id == recent?.chapterId } ?? chapters.last
+                target = targetID.flatMap{chosen in chapters.first{Int($0.id)==chosen}} ?? chapters.first { $0.id == recent?.chapterId } ?? chapters.last
                 if target == nil { message = "Henüz yayımlanmış bölüm yok." }
             } catch { if !Task.isCancelled { message = error.localizedDescription } }
         }
