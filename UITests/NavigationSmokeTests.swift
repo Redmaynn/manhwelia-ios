@@ -67,4 +67,29 @@ final class NavigationSmokeTests: XCTestCase {
         XCTAssertTrue(page.waitForExistence(timeout: 40), "Live reader must render a real page")
         capture(app, name: "Reader")
     }
+
+    func testLoginFormRejectsInvalidCredentialsAndRegistrationRequiresTerms() throws {
+        let app=XCUIApplication()
+        app.launch()
+        let tabs=app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout:15))
+        tabs.buttons["Hesap"].tap()
+        let identifier=app.textFields["E-posta veya kullanıcı adı"]
+        let password=app.secureTextFields["Şifre"]
+        XCTAssertTrue(identifier.waitForExistence(timeout:10))
+        identifier.tap()
+        identifier.typeText("manhwelia-ci-nonexistent-4c2f")
+        password.tap()
+        password.typeText("invalid-ci-password")
+        let login=app.buttons["Giriş yap"]
+        for _ in 0..<4 where !login.isHittable { app.swipeUp() }
+        XCTAssertTrue(login.isHittable)
+        login.tap()
+        XCTAssertTrue(app.staticTexts["Kullanıcı adı veya şifre hatalı."].waitForExistence(timeout:35))
+        let register=app.buttons["Hesap oluştur"]
+        for _ in 0..<4 where !register.isHittable{app.swipeUp()}
+        XCTAssertTrue(register.isHittable)
+        register.tap()
+        XCTAssertTrue(app.switches["Kullanım koşullarını kabul ediyorum"].waitForExistence(timeout:10))
+    }
 }

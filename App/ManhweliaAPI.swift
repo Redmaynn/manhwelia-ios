@@ -182,7 +182,7 @@ final class ManhweliaAPI: ObservableObject {
     func logout() async {
         authEpoch += 1
         do { let _:EmptyResponse=try await request("/api/auth/logout",method:"POST",body:[:]) }
-        catch { libraryNotice="Sunucuya ulaşılamadı; cihazdaki oturum kapatıldı." }
+        catch { clearSession();libraryNotice="Sunucuya ulaşılamadı; cihazdaki oturum kapatıldı.";return }
         clearSession()
     }
 
@@ -477,7 +477,7 @@ final class ManhweliaAPI: ObservableObject {
         return updated
     }
 
-    func uploadSpotlight(_ bytes: Data) async throws -> String {
+    func uploadSpotlight(_ bytes: Data,progress:@escaping(Double)->Void = {_ in}) async throws -> String {
         guard canManageSpotlight, !bytes.isEmpty, bytes.count <= 8 * 1024 * 1024 else { throw ManhweliaError.server("Geçersiz yükleme.") }
         guard let url = URL(string: "/api/admin/spotlight?upload=1", relativeTo: Self.origin)?.absoluteURL else { throw ManhweliaError.invalidURL }
         var req = URLRequest(url: url)
@@ -486,8 +486,9 @@ final class ManhweliaAPI: ObservableObject {
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         req.setValue(Self.origin.absoluteString, forHTTPHeaderField: "Origin")
         if let csrfToken { req.setValue(csrfToken, forHTTPHeaderField: "X-CSRF-Token") }
-        req.httpBody = bytes
-        let (data, response) = try await session.data(for: req)
+        let delegate=SpotlightTransferDelegate(progress:progress)
+        let (data,response)=try await session.upload(for:req,from:bytes,delegate:delegate)
+        try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let message = (try? decoder.decode(ActionMessage.self, from: data).message) ?? "Görsel yüklenemedi."
             throw ManhweliaError.server(message)

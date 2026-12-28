@@ -417,14 +417,6 @@ struct ReaderSettingsView: View {
             .scrollContentBackground(.hidden).background(MWTheme.background)
             .navigationTitle("Okuyucu ayarları")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Bitti") { dismiss() }.tint(MWTheme.purple) } }
-            .onDisappear {
-                guard api.user != nil else { return }
-                let bg = background == "black" ? "#000000" : (background == "paper" ? "#F4F4F5" : "#0B0812")
-                let settings = ReaderPreferences(mode: layout, direction: direction, imageWidth: 100, zoom: 100,
-                                                 brightness: 100, gap: Int(gap), bgColor: bg, autoScroll: autoScroll,
-                                                 autoScrollSpeed: Int(speed), preloadCount: 3)
-                Task { try? await api.saveReaderSettings(settings) }
-            }
         }.preferredColorScheme(.dark)
     }
 }

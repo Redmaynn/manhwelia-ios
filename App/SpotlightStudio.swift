@@ -66,7 +66,7 @@ struct SpotlightStudio: View {
         .task { await load() }
         .refreshable { await load() }
         .sheet(item:$editing) { banner in
-            SpotlightEditor(initial:banner,catalog:catalog) { saved in
+            SpotlightEditor(initial:banner,catalog:catalog,library:Array(Set((config?.items ?? []).flatMap{[$0.image,$0.logo]}.filter{!$0.isEmpty})).sorted()) { saved in
                 guard let config else { return }
                 let updated=try await api.changeSpotlight(.init(revision:config.revision,action:"save",item:saved))
                 self.config=updated;settings=updated.settings
@@ -118,6 +118,7 @@ private struct SpotlightEditor:View {
     @Environment(\.dismiss) private var dismiss
     @State private var banner:SpotlightBanner
     let catalog:[SeriesCard]
+    let library:[String]
     let save:(SpotlightBanner)async throws->Void
     @State private var query=""
     @State private var photo:PhotosPickerItem?
@@ -130,8 +131,10 @@ private struct SpotlightEditor:View {
     @State private var sourcePreview=false
     @State private var busy=false
     @State private var message:String?
-    init(initial:SpotlightBanner,catalog:[SeriesCard],save:@escaping(SpotlightBanner)async throws->Void){
-        _banner=State(initialValue:initial);self.catalog=catalog;self.save=save
+    @State private var transferProgress=0.0
+    @State private var operation:Task<Void,Never>?
+    init(initial:SpotlightBanner,catalog:[SeriesCard],library:[String],save:@escaping(SpotlightBanner)async throws->Void){
+        _banner=State(initialValue:initial);self.catalog=catalog;self.library=library;self.save=save
         _imageBytes=State(initialValue:DraftMedia.load(initial.id,"image"));_logoBytes=State(initialValue:DraftMedia.load(initial.id,"logo"))
     }
     var selected:SeriesCard?{catalog.first{Int($0.id)==banner.seriesId}}
@@ -170,6 +173,7 @@ private struct SpotlightEditor:View {
                             if let url=api.url(series.bannerUrl ?? series.coverUrl){Button(series.title){banner.image=url.absoluteString;imageBytes=nil}}
                         }
                     }
+                    if !library.isEmpty{Menu("Studio medya kütüphanesi"){ForEach(library,id:\.self){url in Button(URL(string:url)?.lastPathComponent ?? url){banner.image=url;imageBytes=nil}}}}
                     Button("Serinin görselini kullan"){banner.image="";imageBytes=nil}
                     TextField("Logo HTTPS URL",text:$banner.logo).textInputAutocapitalization(.never).autocorrectionDisabled()
                     PhotosPicker(selection:$logo,matching:.images){Label("Galeriden logo",systemImage:"photo")}
@@ -209,16 +213,16 @@ private struct SpotlightEditor:View {
                     Picker("Görünürlük",selection:$banner.platform){Text("iOS").tag("mobile");Text("Web").tag("web");Text("Her ikisi").tag("both")}
                     schedule("Planlı başlangıç",$banner.startAt)
                     schedule("Planlı bitiş",$banner.endAt)
-                    Button("Yayınla"){Task{await persist("published")}}
-                    Button("Taslak olarak kaydet"){Task{await persist("draft")}}
-                    Button("Geçici gizle"){Task{await persist("hidden")}}
+                    Button("Yayınla"){operation=Task{await persist("published")}}
+                    Button("Taslak olarak kaydet"){operation=Task{await persist("draft")}}
+                    Button("Geçici gizle"){operation=Task{await persist("hidden")}}
                     if let message{Text(message).foregroundStyle(.orange)}
-                    if busy{ProgressView("Kaydediliyor…")}
+                    if busy{ProgressView(value:transferProgress){Text(transferProgress>=1 ? "Sunucuda doğrulanıyor…":"Görsel aktarımı")}currentValueLabel:{Text("%\(Int(transferProgress*100))")}}
                 }
-            }.scrollContentBackground(.hidden).background(MWTheme.background)
+            }.scrollContentBackground(.hidden).background(MWTheme.background).disabled(busy)
             .navigationTitle("Spotlight editörü").navigationBarTitleDisplayMode(.inline)
-            .toolbar{ToolbarItem(placement:.cancellationAction){Button("Kapat"){dismiss()}.disabled(busy)}}
-            .disabled(busy)
+            .toolbar{ToolbarItem(placement:.cancellationAction){Button(busy ? "İptal et":"Kapat"){if busy{operation?.cancel()}else{dismiss()}}}}
+            .interactiveDismissDisabled(busy)
             .task(id:photo){if let photo{await choose(photo,"image")}}
             .task(id:logo){if let logo{await choose(logo,"logo")}}
             .fileImporter(isPresented:$files,allowedContentTypes:[.image]){selection in
@@ -248,13 +252,15 @@ private struct SpotlightEditor:View {
     }
     private func persist(_ state:String)async{
         guard selected != nil else{return}
-        busy=true;message=nil;defer{busy=false}
+        busy=true;message=nil;transferProgress=0;defer{busy=false;operation=nil}
         do{
             var updated=banner;updated.state=state
             if state=="published"{
-                if let imageBytes{updated.image=try await api.uploadSpotlight(imageBytes)}
-                if let logoBytes{updated.logo=try await api.uploadSpotlight(logoBytes)}
+                let total=max(1,(imageBytes?.count ?? 0)+(logoBytes?.count ?? 0))
+                if let imageBytes{updated.image=try await api.uploadSpotlight(imageBytes){fraction in Task{@MainActor in transferProgress=fraction*Double(imageBytes.count)/Double(total)}}}
+                if let logoBytes{let offset=imageBytes?.count ?? 0;updated.logo=try await api.uploadSpotlight(logoBytes){fraction in Task{@MainActor in transferProgress=(Double(offset)+fraction*Double(logoBytes.count))/Double(total)}}}
             }else{try DraftMedia.save(imageBytes,banner.id,"image");try DraftMedia.save(logoBytes,banner.id,"logo")}
+            try Task.checkCancellation();transferProgress=1
             try await save(updated)
             if state=="published"{DraftMedia.clear(banner.id)}
             dismiss()
