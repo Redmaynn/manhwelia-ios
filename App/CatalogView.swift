@@ -48,17 +48,17 @@ struct CatalogView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("Keşfet").font(.system(size: 26,weight: .semibold))
+                    Text("Keşfet").font(MWType.large)
                     Spacer()
                     if !matches.isEmpty {
                         Button { surprise = matches.randomElement() } label: {
-                            Label("Şansımı dene", systemImage: "dice.fill").font(.caption.bold()).padding(11)
+                            Label("Şansımı dene", systemImage: "dice.fill").font(MWType.chapter).padding(11)
                                 .background(MWTheme.accent,in: Capsule())
                         }.buttonStyle(.plain)
                     }
                 }
                 if api.offlineCatalog {
-                    Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(.caption).foregroundStyle(MWTheme.muted)
+                    Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                 }
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
@@ -69,11 +69,11 @@ struct CatalogView: View {
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Aramayı temizle") }
                 }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                 if query.isEmpty && !searchHistory.isEmpty {
-                    HStack { Text("Son aramalar").font(.caption.bold()).foregroundStyle(MWTheme.muted); Spacer(); Button("Temizle") { searchHistoryData = "" }.font(.caption) }
+                    HStack { Text("Son aramalar").font(MWType.chapter).foregroundStyle(MWTheme.muted); Spacer(); Button("Temizle") { searchHistoryData = "" }.font(MWType.chapter) }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(searchHistory, id: \.self) { term in
-                                Button { query = term } label: { Label(term, systemImage: "clock").font(.caption).padding(8).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
+                                Button { query = term } label: { Label(term, systemImage: "clock").font(MWType.chapter).padding(8).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
                             }
                         }
                     }
@@ -82,7 +82,7 @@ struct CatalogView: View {
                     HStack {
                         ForEach([""] + Set(items.flatMap(\.topics)).sorted(),id: \.self) { topic in
                             Button { genre = topic } label: {
-                                Text(topic.isEmpty ? "Tümü" : topic).font(.subheadline.bold())
+                                Text(topic.isEmpty ? "Tümü" : topic).font(MWType.button)
                                     .padding(.horizontal,14).padding(.vertical,10)
                                     .foregroundStyle(genre == topic ? MWTheme.background : Color.white)
                                     .background(genre == topic ? MWTheme.mint : MWTheme.surface, in: Capsule())
@@ -91,12 +91,12 @@ struct CatalogView: View {
                     }
                 }
                 HStack {
-                    Text("\(matches.count) seri").font(.subheadline.bold()).foregroundStyle(MWTheme.muted)
+                    Text("\(matches.count) seri").font(MWType.button).foregroundStyle(MWTheme.muted)
                     Spacer()
                     Button { filters = true } label: {
                         let count = [genre,status,type].filter { !$0.isEmpty }.count
                         Label(count == 0 ? order : "Filtreler (\(count))",systemImage:"slider.horizontal.3")
-                            .font(.subheadline.bold()).frame(minHeight:44)
+                            .font(MWType.button).frame(minHeight:44)
                     }
                     Button { compact.toggle() } label: {
                         Image(systemName: compact ? "square.grid.2x2" : "square.grid.3x3").frame(width: 40,height: 40)
@@ -109,8 +109,8 @@ struct CatalogView: View {
                     Button("Tekrar dene") { Task { await load() } }
                 } else if matches.isEmpty {
                     VStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(MWTheme.purple)
-                        Text("Bu seçime uygun seri bulunamadı.").font(.subheadline).foregroundStyle(MWTheme.muted)
+                        Image(systemName: "magnifyingglass").font(MWType.screen).foregroundStyle(MWTheme.purple)
+                        Text("Bu seçime uygun seri bulunamadı.").font(MWType.body).foregroundStyle(MWTheme.muted)
                     }.frame(maxWidth: .infinity).padding(.vertical, 24)
                     Button("Filtreleri temizle") { genre = ""; status = ""; type = ""; query = "" }
                 }
@@ -124,7 +124,7 @@ struct CatalogView: View {
                 if matches.count > visibleCount {
                     Button { visibleCount += 24 } label: {
                         Label("Daha fazla seri göster", systemImage: "chevron.down")
-                            .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(14)
+                            .font(MWType.button).frame(maxWidth: .infinity).padding(14)
                             .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                     }.buttonStyle(.plain)
                 }

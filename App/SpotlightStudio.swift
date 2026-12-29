@@ -18,7 +18,7 @@ struct SpotlightStudio: View {
             if let message { Text(message).foregroundStyle(.orange); Button("Yenile") { Task { await load() } } }
             if let config {
                 Section("Vitrin kontrolü") {
-                    Toggle("Carousel etkin", isOn: $settings.enabled)
+                    Toggle("Vitrini göster", isOn: $settings.enabled)
                     Stepper("Geçiş: \(settings.interval) sn", value: $settings.interval, in: 3...20)
                     Stepper("En fazla \(settings.maxActive) aktif banner", value: $settings.maxActive, in: 1...10)
                     Button("Ayarları kaydet") { Task { await mutate(.init(revision: config.revision, action: "settings", settings: settings)) } }.disabled(settings == config.settings)
@@ -33,8 +33,8 @@ struct SpotlightStudio: View {
                                 RemoteArtwork(url: api.url(banner.image.isEmpty ? series?.bannerUrl ?? series?.coverUrl : banner.image),focusX:banner.focusX,focusY:banner.focusY,zoom:banner.zoom)
                                     .aspectRatio(2.1,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius: 8))
                                 VStack(alignment: .leading) {
-                                    Text(banner.title.isEmpty ? series?.title ?? "Seri" : banner.title).font(.headline).lineLimit(2)
-                                    Text(status(banner)).font(.caption).foregroundStyle(MWTheme.muted)
+                                    Text(banner.title.isEmpty ? series?.title ?? "Seri" : banner.title).font(MWType.card).lineLimit(2)
+                                    Text(status(banner)).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                 }
 
                             }.contentShape(Rectangle())
@@ -154,8 +154,8 @@ private struct SpotlightEditor:View {
                         ForEach(catalog.filter{Int($0.id)==banner.seriesId||query.isEmpty||$0.title.localizedCaseInsensitiveContains(query)}){Text($0.title).tag(Int($0.id) ?? 0)}
                     }
                     if let selected{
-                        Text([selected.type,selected.status].compactMap{$0}.joined(separator:" · ")).font(.caption)
-                        Text(selected.topics.joined(separator:" · ")).font(.caption)
+                        Text([selected.type,selected.status].compactMap{$0}.joined(separator:" · ")).font(MWType.chapter)
+                        Text(selected.topics.joined(separator:" · ")).font(MWType.chapter)
                         if let score=selected.ratingAvg{Text("Puan: \(score.formatted())")}
                         if let number=api.latestNumber(selected.id){Text("Son bölüm: \(number.formatted())")}
                     }
@@ -165,8 +165,8 @@ private struct SpotlightEditor:View {
                 }
                 Section("Görseller"){
                     TextField("Banner HTTPS URL",text:$banner.image).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    PhotosPicker(selection:$photo,matching:.images){Label("Galeriden banner",systemImage:"photo")}
-                    Button("Dosyalardan banner"){slot="image";files=true}
+                    PhotosPicker(selection:$photo,matching:.images){Label("Galeriden görsel seç",systemImage:"photo")}
+                    Button("Dosyalardan görsel seç"){slot="image";files=true}
                     Menu("Mevcut medya kütüphanesi"){
                         ForEach(catalog){series in
                             if let url=api.url(series.bannerUrl ?? series.coverUrl){Button(series.title){banner.image=url.absoluteString;imageBytes=nil}}
@@ -175,21 +175,21 @@ private struct SpotlightEditor:View {
                     if !library.isEmpty{Menu("Studio medya kütüphanesi"){ForEach(library,id:\.self){url in Button(URL(string:url)?.lastPathComponent ?? url){banner.image=url;imageBytes=nil}}}}
                     Button("Serinin görselini kullan"){banner.image="";imageBytes=nil}
                     TextField("Logo HTTPS URL",text:$banner.logo).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    PhotosPicker(selection:$logo,matching:.images){Label("Galeriden logo",systemImage:"photo")}
-                    Button("Dosyalardan logo"){slot="logo";files=true}
+                    PhotosPicker(selection:$logo,matching:.images){Label("Galeriden logo seç",systemImage:"photo")}
+                    Button("Dosyalardan logo seç"){slot="logo";files=true}
                     Button("Logoyu kaldır"){logoBytes=nil;banner.logo=""}
                     Picker("Kaynak oranı",selection:$banner.aspect){Text("16:9").tag("16:9");Text("21:9").tag("21:9")}
                     slider("Yatay odak",$banner.focusX,0...1)
                     slider("Dikey odak",$banner.focusY,0...1)
                     slider("Yakınlaştırma",$banner.zoom,1...2)
-                    Text("Yeni taslak görselleri cihazda saklanır; yayınlandığında B2'ye yüklenir.").font(.caption)
+                    Text("Yeni taslak görselleri cihazda saklanır; yayınlandığında B2'ye yüklenir.").font(MWType.chapter)
                 }
                 Section("Tasarım"){
                     Picker("Başlık konumu",selection:$banner.titlePosition){alignments}
                     slider("Başlık boyutu",$banner.titleSize,22...38)
                     TextField("Başlık rengi (#RRGGBB)",text:$banner.titleColor)
                     Toggle("Açıklama",isOn:$banner.showDescription)
-                    Toggle("Gerçek puan",isOn:$banner.showRating)
+                    Toggle("Seri puanı",isOn:$banner.showRating)
                     Toggle("Türler",isOn:$banner.showGenres)
                     Toggle("Son bölüm",isOn:$banner.showChapter)
                     slider("Karartma",$banner.shade,0.35...0.95)
@@ -212,9 +212,9 @@ private struct SpotlightEditor:View {
                     Picker("Görünürlük",selection:$banner.platform){Text("iOS").tag("mobile");Text("Web").tag("web");Text("Her ikisi").tag("both")}
                     schedule("Planlı başlangıç",$banner.startAt)
                     schedule("Planlı bitiş",$banner.endAt)
-                    Button { operation=Task{await persist("published")} } label: { Label("Yayınla",systemImage:"paperplane.fill").font(.headline).foregroundStyle(MWTheme.mint) }
+                    Button { operation=Task{await persist("published")} } label: { Label("Yayınla",systemImage:"paperplane.fill").font(MWType.card).foregroundStyle(MWTheme.mint) }
                     Button { operation=Task{await persist("draft")} } label: { Label("Taslak olarak kaydet",systemImage:"square.and.pencil") }
-                    Button { operation=Task{await persist("hidden")} } label: { Label("Geçici gizle",systemImage:"eye.slash") }
+                    Button { operation=Task{await persist("hidden")} } label: { Label("Yayından kaldır",systemImage:"eye.slash") }
                     if let message{Text(message).foregroundStyle(.orange)}
                     if busy{ProgressView(value:transferProgress){Text(transferProgress>=1 ? "Sunucuda doğrulanıyor…":"Görsel aktarımı")}currentValueLabel:{Text("%\(Int(transferProgress*100))")}}
                 }

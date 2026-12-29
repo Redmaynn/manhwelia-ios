@@ -54,10 +54,10 @@ struct ReaderView: View {
                 ProgressView("Bölüm yükleniyor…").tint(MWTheme.purple)
             } else if downloadLimited {
                 VStack(spacing: 16) {
-                    Image(systemName:"hourglass").font(.title).foregroundStyle(MWTheme.gold)
-                    Text("Görsel indirme sınırına ulaşıldı").font(.headline)
-                    Text("Bölüm geçici olarak yüklenemiyor. Daha sonra tekrar dene.").font(.subheadline).foregroundStyle(MWTheme.muted)
-                    Button("Yeniden dene") { restoring = layout == "vertical"; downloadLimited = false }.buttonStyle(.bordered)
+                    Image(systemName:"hourglass").font(MWType.large).foregroundStyle(MWTheme.gold)
+                    Text("Görsel indirme sınırına ulaşıldı").font(MWType.card)
+                    Text("Bölüm geçici olarak yüklenemiyor. Daha sonra tekrar dene.").font(MWType.body).foregroundStyle(MWTheme.muted)
+                    Button("Tekrar dene") { restoring = layout == "vertical"; downloadLimited = false }.buttonStyle(.bordered)
                     Button("Geri dön") { dismiss() }
                 }.multilineTextAlignment(.center).padding(24).frame(maxWidth:.infinity,maxHeight:.infinity).background(MWTheme.background)
             } else if let data {
@@ -65,10 +65,10 @@ struct ReaderView: View {
                 else { pagedReader(data) }
             } else {
                 VStack(spacing: 10) {
-                    Image(systemName: "wifi.exclamationmark").font(.largeTitle)
-                    Text("Bölüm açılamadı").font(.headline)
+                    Image(systemName: "wifi.exclamationmark").font(MWType.large)
+                    Text("Bölüm açılamadı").font(MWType.card)
                     Text(error ?? "Bölüm verisi bulunamadı.").multilineTextAlignment(.center).foregroundStyle(MWTheme.muted)
-                    Button("Yeniden dene") { Task { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) } }.buttonStyle(.borderedProminent).tint(MWTheme.purple)
+                    Button("Tekrar dene") { Task { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) } }.buttonStyle(.borderedProminent).tint(MWTheme.purple)
                 }.padding(24)
             }
         }
@@ -109,7 +109,7 @@ struct ReaderView: View {
                     } label: {
                         HStack {
                             Text("Bölüm \(target.chapterNumber.formatted())")
-                            Text(target.title).font(.caption).foregroundStyle(MWTheme.muted).lineLimit(1)
+                            Text(target.title).font(MWType.chapter).foregroundStyle(MWTheme.muted).lineLimit(1)
                             Spacer()
                             if target.id == data?.chapter.id { Image(systemName: "play.circle.fill").foregroundStyle(MWTheme.purple) }
                             else if api.isCompleted(target.id){Image(systemName:"checkmark.circle.fill").foregroundStyle(MWTheme.mint)}
@@ -322,14 +322,14 @@ struct ReaderView: View {
 
     private func chapterEnd(_ reader:ReaderPayload)->some View{
         VStack(spacing:12){
-            Image(systemName: complete ? "checkmark.seal.fill" : "book.closed.fill").font(.title2).foregroundStyle(MWTheme.mint)
+            Image(systemName: complete ? "checkmark.seal.fill" : "book.closed.fill").font(MWType.screen).foregroundStyle(MWTheme.mint)
             Text(reader.series.title).font(MWTheme.caption).foregroundStyle(MWTheme.muted).lineLimit(2)
-            Text(complete ? "Bölüm tamamlandı":"Bölüm sonu").font(.headline)
-            if let completionMessage{Text(completionMessage).font(.caption).foregroundStyle(.orange)}
+            Text(complete ? "Bölüm tamamlandı":"Bölüm sonu").font(MWType.card)
+            if let completionMessage{Text(completionMessage).font(MWType.chapter).foregroundStyle(.orange)}
             if !complete{Button(completing ? "Kaydediliyor…":"Okumayı tamamla"){Task{await finish(reader,advance:false)}}.buttonStyle(.borderedProminent).disabled(completing || !loadedPages.contains(images.count))}
-            HStack{Button("Önceki bölüm"){openChapter(reader.prevChapter)}.disabled(reader.prevChapter==nil);Spacer();SaveButton(item:series);Spacer();Button("Sonraki bölüm"){openChapter(reader.nextChapter)}.disabled(reader.nextChapter==nil)}.font(.subheadline.bold())
-            if reader.nextChapter==nil{Text("Yayımlanmış başka bölüm yok.").font(.caption).foregroundStyle(MWTheme.muted)}
-            Button("Seriye dön"){dismiss()}.font(.caption.bold())
+            HStack{Button("Önceki bölüm"){openChapter(reader.prevChapter)}.disabled(reader.prevChapter==nil);Spacer();SaveButton(item:series);Spacer();Button("Sonraki bölüm"){openChapter(reader.nextChapter)}.disabled(reader.nextChapter==nil)}.font(MWType.button)
+            if reader.nextChapter==nil{Text("Yayımlanmış başka bölüm yok.").font(MWType.chapter).foregroundStyle(MWTheme.muted)}
+            Button("Seriye dön"){dismiss()}.font(MWType.chapter)
         }.padding(20).frame(maxWidth:.infinity).background(MWTheme.background)
     }
     private func finish(_ reader:ReaderPayload,advance:Bool) async{
@@ -385,11 +385,11 @@ private struct ReaderImage: View {
             else if failed || url == nil {
                 VStack(spacing: 8) {
                     if limited {
-                        Label("Görsel indirme sınırına ulaşıldı", systemImage:"hourglass").font(.headline)
-                        Text("Sayfalar geçici olarak kullanılamıyor. Daha sonra tekrar dene.").font(.subheadline)
+                        Label("Görsel indirme sınırına ulaşıldı", systemImage:"hourglass").font(MWType.card)
+                        Text("Sayfalar geçici olarak kullanılamıyor. Daha sonra tekrar dene.").font(MWType.body)
                     }
                     Button { retry += 1 } label: {
-                        Label("Sayfa \(page) · Yeniden dene", systemImage:"arrow.clockwise").frame(minHeight:44)
+                        Label("Sayfa \(page) · Tekrar dene", systemImage:"arrow.clockwise").frame(minHeight:44)
                     }.disabled(url == nil)
                 }.multilineTextAlignment(.center).padding(16).foregroundStyle(MWTheme.muted)
                     .frame(maxWidth:.infinity,minHeight:240).background(MWTheme.background)

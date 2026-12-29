@@ -10,7 +10,7 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Kütüphanem").font(.system(size: 27, weight: .bold, design: .rounded))
+                Text("Kütüphanem").font(MWType.large)
                 if api.user == nil {
                     ContentMessage(title: "Giriş yap", detail: "Favorilerin ve okuma geçmişin hesabına bağlıdır.", symbol: "person.crop.circle")
                 } else if loading && payload == nil {
@@ -20,11 +20,11 @@ struct LibraryView: View {
                 } else if let payload {
                     HStack {
                         sectionTitle("Okuma listelerim", count: payload.lists?.count ?? 0)
-                        Button { showCreateList = true } label: { Image(systemName: "plus.circle.fill").font(.title3) }.tint(MWTheme.purple)
+                        Button { showCreateList = true } label: { Image(systemName: "plus.circle.fill").font(MWType.section) }.tint(MWTheme.purple)
                     }
                     ForEach(payload.lists ?? []) { list in
                         NavigationLink { ReadingListView(list: list) } label: {
-                            HStack { Image(systemName: "list.bullet.rectangle").foregroundStyle(MWTheme.purple).frame(width: 40, height: 40).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(list.name ?? "Okuma listesi").font(.subheadline.bold()).foregroundStyle(.white); Text("\(list.itemsCount ?? 0) seri").font(.caption).foregroundStyle(MWTheme.muted) }; Spacer(); Image(systemName: "chevron.right").foregroundStyle(MWTheme.muted) }
+                            HStack { Image(systemName: "list.bullet.rectangle").foregroundStyle(MWTheme.purple).frame(width: 40, height: 40).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 12)); VStack(alignment: .leading) { Text(list.name ?? "Okuma listesi").font(MWType.button).foregroundStyle(.white); Text("\(list.itemsCount ?? 0) seri").font(MWType.chapter).foregroundStyle(MWTheme.muted) }; Spacer(); Image(systemName: "chevron.right").foregroundStyle(MWTheme.muted) }
                                 .padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
                         }.buttonStyle(.plain)
                     }
@@ -39,10 +39,10 @@ struct LibraryView: View {
                             HStack(spacing: 12) {
                                 CoverView(path: favorite.coverUrl, width: 62)
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text(favorite.title).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(2)
-                                    Text(favorite.status.replacingOccurrences(of: "_", with: " ").capitalized).font(.caption).foregroundStyle(MWTheme.muted)
+                                    Text(favorite.title).font(MWType.button).foregroundStyle(.white).lineLimit(2)
+                                    Text(favorite.status.replacingOccurrences(of: "_", with: " ").capitalized).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                 }
-                                Spacer(); Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)
+                                Spacer(); Image(systemName: "chevron.right").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                             }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
                         }.buttonStyle(.plain)
                     }
@@ -59,10 +59,10 @@ struct LibraryView: View {
                             HStack(spacing: 12) {
                                 CoverView(path: item.coverUrl, width: 54)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.seriesTitle).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(1)
+                                    Text(item.seriesTitle).font(MWType.button).foregroundStyle(.white).lineLimit(1)
                                     Text(item.chapterTitle.isEmpty ? "Bölüm \(item.chapterNumber.formatted())" : item.chapterTitle)
-                                        .font(.caption).foregroundStyle(MWTheme.muted).lineLimit(1)
-                                }; Spacer(); Image(systemName: "play.fill").font(.caption).foregroundStyle(MWTheme.purple)
+                                        .font(MWType.chapter).foregroundStyle(MWTheme.muted).lineLimit(1)
+                                }; Spacer(); Image(systemName: "play.fill").font(MWType.chapter).foregroundStyle(MWTheme.purple)
                             }.padding(9).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 15))
                         }.buttonStyle(.plain)
                     }
@@ -77,7 +77,7 @@ struct LibraryView: View {
     }
 
     private func sectionTitle(_ title: String, count: Int) -> some View {
-        HStack { Text(title).font(.title3.bold()); Spacer(); Text("\(count)").font(.caption.bold()).foregroundStyle(MWTheme.purple) }
+        HStack { Text(title).font(MWType.section); Spacer(); Text("\(count)").font(MWType.chapter).foregroundStyle(MWTheme.purple) }
     }
 
     private func load() async {
@@ -133,7 +133,7 @@ private struct ReadingListView: View {
             if let detail {
                 ForEach(detail.items) { series in
                     NavigationLink(value: series) {
-                        HStack(spacing: 12) { CoverView(path: series.coverUrl, width: 56); Text(series.title).font(.subheadline.bold()).foregroundStyle(.primary).lineLimit(2) }
+                        HStack(spacing: 12) { CoverView(path: series.coverUrl, width: 56); Text(series.title).font(MWType.button).foregroundStyle(.primary).lineLimit(2) }
                     }
                 }
                 if detail.items.isEmpty { Text("Bu listede seri yok.").foregroundStyle(.secondary) }
@@ -172,8 +172,8 @@ private struct ContentMessage: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 32)).foregroundStyle(MWTheme.purple)
-            Text(title).font(.headline)
-            Text(detail).font(.subheadline).foregroundStyle(MWTheme.muted).multilineTextAlignment(.center)
+            Text(title).font(MWType.card)
+            Text(detail).font(MWType.body).foregroundStyle(MWTheme.muted).multilineTextAlignment(.center)
         }.frame(maxWidth: .infinity).padding(25).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 }

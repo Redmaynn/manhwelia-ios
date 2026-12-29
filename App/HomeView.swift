@@ -15,13 +15,13 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
-                if let notice=api.libraryNotice{Text(notice).font(.caption).foregroundStyle(.orange).padding(.horizontal,16)}
+                if let notice=api.libraryNotice{Text(notice).font(MWType.chapter).foregroundStyle(.orange).padding(.horizontal,16)}
                 if api.offlineCatalog {
-                    Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(.caption).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
+                    Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(MWType.chapter).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
                 }
                 if let error {
                     HStack {
-                        Text(error).font(.footnote)
+                        Text(error).font(MWType.secondary)
                         Spacer()
                         Button("Tekrar dene") { Task { await load() } }.tint(MWTheme.purple)
                     }.padding().background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14)).padding(.horizontal)
@@ -32,7 +32,7 @@ struct HomeView: View {
                 }
                 if api.canManageSpotlight {
                     NavigationLink { SpotlightStudio() } label: {
-                        Label("Vitrini düzenle", systemImage: "slider.horizontal.3").font(.caption.bold())
+                        Label("Vitrini düzenle", systemImage: "slider.horizontal.3").font(MWType.chapter)
                             .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 18)
                     }.buttonStyle(.plain)
                 }
@@ -46,13 +46,13 @@ struct HomeView: View {
                     Brand()
                     Spacer()
                     NavigationLink { CatalogView() } label: {
-                        Image(systemName: "magnifyingglass").font(.headline).frame(width: 44,height: 44)
+                        Image(systemName: "magnifyingglass").font(MWType.card).frame(width: 44,height: 44)
                             .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 11))
                     }.accessibilityLabel("Seri ara")
                     NavigationLink { AccountView() } label: {
                         if let path = api.user?.avatarUrl {
                             RemoteArtwork(url: api.url(path)).frame(width:32,height:32).clipShape(Circle())
-                        } else { Image(systemName:"person.crop.circle").font(.title2).frame(width:44,height:44) }
+                        } else { Image(systemName:"person.crop.circle").font(MWType.screen).frame(width:44,height:44) }
                     }.accessibilityLabel("Profilim")
                 }.padding(.horizontal,18)
                 .padding(.vertical, 4)
@@ -98,11 +98,11 @@ struct HomeView: View {
                                 VStack(alignment:.leading, spacing: 8) {
                                     CoverView(path: items[index].coverUrl,width:128)
                                         .overlay(alignment:.bottomLeading) {
-                                            Text(String(index+1)).font(.system(size:76,weight:.black,design:.rounded))
+                                            Text(String(index+1)).font(MWType.rank)
                                                 .italic().tracking(-6).foregroundStyle(index == 0 ? MWTheme.gold : Color.white)
                                                 .shadow(color:.black.opacity(0.8),radius:5,y:2).offset(x:-26,y:10)
                                         }.padding(.leading,26)
-                                    Text(items[index].title).font(.subheadline.bold()).lineLimit(2,reservesSpace:true)
+                                    Text(items[index].title).font(MWType.button).lineLimit(2,reservesSpace:true)
                                         .multilineTextAlignment(.leading)
                                 }.frame(width:154)
                             }.buttonStyle(.plain)
@@ -120,7 +120,7 @@ struct HomeView: View {
                 Spacer()
                 if items.count > 4 {
                     Button(showAllUpdates ? "Daha az" : "Daha fazla") { showAllUpdates.toggle() }
-                        .font(.footnote.bold()).foregroundStyle(MWTheme.purple)
+                        .font(MWType.button).foregroundStyle(MWTheme.purple)
                 }
             }
             ForEach(items.prefix(showAllUpdates ? items.count : 4)) { item in
@@ -128,18 +128,18 @@ struct HomeView: View {
                     HStack(spacing: 13) {
                         CoverView(path: item.coverUrl, width: 46)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(item.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(item.title).font(MWType.button).lineLimit(2).multilineTextAlignment(.leading)
                             HStack(spacing: 7) {
                                 if let number = api.latestNumber(item.id) {
-                                    Text("Bölüm \(number.formatted())").font(.caption.bold()).foregroundStyle(MWTheme.purple)
+                                    Text("Bölüm \(number.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.purple)
                                 }
                                 if let date = api.latestDate(item.id) {
-                                    Text(date.prefix(10)).font(.caption2).foregroundStyle(MWTheme.muted)
+                                    Text(date.prefix(10)).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                 }
                             }
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(MWTheme.muted)
+                        Image(systemName: "chevron.right").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                     }.padding(6).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 Divider().overlay(MWTheme.surface)
@@ -161,13 +161,13 @@ struct HomeView: View {
                             HStack(spacing: 12) {
                                 CoverView(path: item.coverUrl, width: 72)
                                 VStack(alignment: .leading, spacing: 7) {
-                                    Text(item.seriesTitle).font(.subheadline.bold()).lineLimit(2)
-                                    Text("Bölüm \(item.chapterNumber.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
+                                    Text(item.seriesTitle).font(MWType.button).lineLimit(2)
+                                    Text("Bölüm \(item.chapterNumber.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                     if api.progress(for: item.chapterId) > 0 {
                                         ProgressView(value: api.progressFraction(for: item.chapterId)).tint(MWTheme.purple)
-                                        Text("Sayfa \(api.progress(for: item.chapterId))").font(.caption2).foregroundStyle(MWTheme.muted)
+                                        Text("Sayfa \(api.progress(for: item.chapterId))").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                     }
-                                    Label("Devam et", systemImage: "play.fill").font(.caption.bold()).foregroundStyle(MWTheme.purple)
+                                    Label("Devam et", systemImage: "play.fill").font(MWType.chapter).foregroundStyle(MWTheme.purple)
                                 }
                                 Spacer(minLength: 0)
                             }.padding(9).frame(width: 266, alignment: .leading)

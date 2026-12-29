@@ -109,6 +109,7 @@ final class NavigationSmokeTests: XCTestCase {
         XCTAssertTrue(identifier.waitForExistence(timeout:10))
         capture(app,name:"Account")
         identifier.tap()
+        capture(app,name:"Keyboard")
         identifier.typeText("manhwelia-ci-nonexistent-4c2f")
         password.tap()
         password.typeText("invalid-ci-password")
@@ -117,10 +118,20 @@ final class NavigationSmokeTests: XCTestCase {
         XCTAssertTrue(login.isHittable)
         login.tap()
         XCTAssertTrue(app.staticTexts["Kullanıcı adı veya şifre hatalı."].waitForExistence(timeout:35))
+        capture(app,name:"Login error")
         let register=app.buttons["Hesap oluştur"]
         for _ in 0..<4 where !register.isHittable{app.swipeUp()}
         XCTAssertTrue(register.isHittable)
         register.tap()
         XCTAssertTrue(app.switches["Kullanım koşullarını kabul ediyorum"].waitForExistence(timeout:10))
+        app.swipeDown()
+        capture(app,name:"Registration")
+        let repeatField = app.secureTextFields["Şifreyi tekrar gir"]
+        XCTAssertTrue(repeatField.exists)
+        repeatField.tap()
+        repeatField.typeText("test")
+        XCTAssertTrue(app.staticTexts["Şifreler eşleşmiyor."].waitForExistence(timeout:5))
+        XCTAssertFalse(app.buttons["Hesap oluştur"].isEnabled)
+        capture(app,name:"Mismatch")
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Combine
 
 enum ManhweliaError: LocalizedError {
@@ -40,6 +41,12 @@ final class ManhweliaAPI: ObservableObject {
 
     private let session: URLSession
     private let decoder = JSONDecoder()
+    var cachedCovers: [UIImage] {
+        Array(catalog.lazy.compactMap { row -> UIImage? in
+            guard let url = self.url(PagesSeries.image(row.cover)) else { return nil }
+            return ArtworkCache.shared.cachedCover(url)
+        }.prefix(5))
+    }
     private var catalog: [PagesSeries] = []
     private var catalogDate = Date.distantPast
     private var catalogRequest: Task<[PagesSeries], Error>?

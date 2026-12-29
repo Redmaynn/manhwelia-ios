@@ -24,39 +24,39 @@ struct CommentsView: View {
                         }.pickerStyle(.segmented).padding(.bottom, 4)
                         ForEach(comments) { comment in
                             VStack(alignment: .leading, spacing: 7) {
-                                Text(comment.author.displayName ?? comment.author.username ?? "Okuyucu").font(.caption.bold()).foregroundStyle(MWTheme.purple)
+                                Text(comment.author.displayName ?? comment.author.username ?? "Okuyucu").font(MWType.chapter).foregroundStyle(MWTheme.purple)
                                 if comment.isSpoiler == true && !revealedSpoilers.contains(comment.id) {
-                                    Button("Spoiler yorumunu göster") { revealedSpoilers.insert(comment.id) }.font(.caption.bold()).tint(MWTheme.purple)
-                                } else { Text(comment.body).font(.subheadline).foregroundStyle(.white) }
-                                if let date = comment.createdAt { Text(date).font(.caption2).foregroundStyle(MWTheme.muted) }
+                                    Button("Spoiler yorumunu göster") { revealedSpoilers.insert(comment.id) }.font(MWType.chapter).tint(MWTheme.purple)
+                                } else { Text(comment.body).font(MWType.body).foregroundStyle(.white) }
+                                if let date = comment.createdAt { Text(date).font(MWType.chapter).foregroundStyle(MWTheme.muted) }
                                 HStack(spacing: 16) {
                                     Button { Task { await react(comment, value: comment.viewerReactions?.contains("like") == true ? "unlike" : "like") } } label: {
                                         Label("\(comment.likesCount ?? 0)", systemImage: comment.viewerReactions?.contains("like") == true ? "hand.thumbsup.fill" : "hand.thumbsup")
                                     }
-                                    if api.user != nil { Button("Yanıtla") { replyParent = comment }.font(.caption.bold()) }
-                                }.font(.caption).tint(MWTheme.purple)
+                                    if api.user != nil { Button("Yanıtla") { replyParent = comment }.font(MWType.chapter) }
+                                }.font(MWType.chapter).tint(MWTheme.purple)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(13)
                                 .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
                         }
                         if comments.isEmpty { Text("Henüz yorum yok.").foregroundStyle(MWTheme.muted).frame(maxWidth: .infinity).padding(25) }
-                        if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
+                        if let error { Text(error).font(MWType.secondary).foregroundStyle(.orange) }
                     }.padding(15)
                 }
                 if api.user != nil {
                     VStack(spacing: 9) {
                         if let replyParent {
-                            HStack { Text("\(replyParent.author.displayName ?? "Okuyucu") kişisine yanıt").font(.caption).foregroundStyle(MWTheme.purple); Spacer(); Button { self.replyParent = nil } label: { Image(systemName: "xmark.circle.fill") }.tint(MWTheme.muted) }
+                            HStack { Text("\(replyParent.author.displayName ?? "Okuyucu") kişisine yanıt").font(MWType.chapter).foregroundStyle(MWTheme.purple); Spacer(); Button { self.replyParent = nil } label: { Image(systemName: "xmark.circle.fill") }.tint(MWTheme.muted) }
                         }
                         TextField("Yorumunu yaz…", text: $text, axis: .vertical).lineLimit(2...5)
                             .padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 13))
                         HStack {
-                            Toggle("Spoiler", isOn: $spoiler).font(.caption).tint(MWTheme.purple)
+                            Toggle("Spoiler", isOn: $spoiler).font(MWType.chapter).tint(MWTheme.purple)
                             Spacer()
                             Button("Gönder") { Task { await send() } }.buttonStyle(.borderedProminent).tint(MWTheme.purple).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }.padding(14).background(MWTheme.background)
                 } else {
-                    Text("Yorum yazmak için Hesap sekmesinden giriş yap.").font(.caption).foregroundStyle(MWTheme.muted).padding(14)
+                    Text("Yorum yazmak için Hesap sekmesinden giriş yap.").font(MWType.chapter).foregroundStyle(MWTheme.muted).padding(14)
                 }
             }
             .background(MWTheme.background)

@@ -45,6 +45,13 @@ final class ArtworkCache {
         return url.host == "manhwelia.com" && ["/uploads/covers/", "/kapaklar/"].contains { url.path.hasPrefix($0) }
     }
 
+    func cachedCover(_ url: URL) -> UIImage? {
+        for suffix in ["|thumbnail", "|original"] {
+            if let image = images.object(forKey: (url.absoluteString + suffix) as NSString) { return image }
+        }
+        return nil
+    }
+
     func image(from url: URL, thumbnail: Bool = false) async throws -> UIImage {
         guard publicArtwork(url) else { return try await download(url, thumbnail: thumbnail) }
         let key = url.absoluteString + (thumbnail ? "|thumbnail" : "|original")

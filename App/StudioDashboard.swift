@@ -7,20 +7,20 @@ struct StudioDashboard:View{
     var body:some View{
         ScrollView{
             VStack(alignment:.leading,spacing:16){
-                Label("STUDIO",systemImage:"square.stack.3d.up.fill").font(.caption.bold()).tracking(2).foregroundStyle(MWTheme.purple)
-                Text("Yayın merkezi").font(.largeTitle.bold())
+                Label("Manhwelia Studio",systemImage:"square.stack.3d.up.fill").font(MWType.chapter).tracking(0.3).foregroundStyle(MWTheme.purple)
+                Text("Yayın merkezi").font(MWType.large)
                 if let data{
                     HStack(spacing:12){metric("Seriler",data.seriesCount,"books.vertical");metric("Bölümler",data.chapterCount,"book")}
                     HStack(spacing:12){metric("Spotlight",data.activeSpotlights,"sparkles.tv");metric("Duyurular",data.activePromotions,"megaphone")}
                     HStack(spacing:12){metric("Taslak",data.drafts,"square.and.pencil");metric("Planlanan",data.scheduled,"calendar.badge.clock")}
-                }else if let message{Text(message).foregroundStyle(.orange);Button("Yeniden dene"){Task{await load()}}}else{ProgressView()}
+                }else if let message{Text(message).foregroundStyle(.orange);Button("Tekrar dene"){Task{await load()}}}else{ProgressView()}
                 Divider()
-                Text("Vitrin ve yayın").font(.headline)
+                Text("Vitrin ve yayın").font(MWType.card)
                 NavigationLink{SpotlightStudio(kind:"spotlight")}label:{row("Spotlight yönetimi","Sinematik vitrin ve yayınlar","sparkles.tv")}
                 NavigationLink{SpotlightStudio(kind:"promo")}label:{row("Promosyon bannerları","Duyurular, etkinlikler ve bağlantılar","megaphone")}
                 NavigationLink{HomeLayoutEditor()}label:{row("Ana sayfa düzenleyicisi","Sıralama, görünürlük ve koleksiyonlar","rectangle.3.group")}
                 Divider()
-                Text("Kaynaklar ve denetim").font(.headline)
+                Text("Kaynaklar ve denetim").font(MWType.card)
                 NavigationLink{StudioAssets()}label:{row("Medya kütüphanesi","Yayındaki ve taslak kayıtlı görseller","photo.on.rectangle")}
                 NavigationLink{StudioAssets(preview:true)}label:{row("Canlı önizleme","Gerçek banner bileşenleri","iphone")}
                 NavigationLink{StudioHistory()}label:{row("İşlem geçmişi ve geri dönüş","Son değişiklikler","clock.arrow.circlepath")}
@@ -29,11 +29,11 @@ struct StudioDashboard:View{
         .buttonStyle(.plain).task{await load()}.refreshable{await load()}
     }
     private func metric(_ title:String,_ count:Int,_ icon:String)->some View{
-        VStack(alignment:.leading,spacing:8){Label(title,systemImage:icon).font(.caption).foregroundStyle(MWTheme.muted);Text(count.formatted()).font(.title2.bold().monospacedDigit())}
+        VStack(alignment:.leading,spacing:8){Label(title,systemImage:icon).font(MWType.chapter).foregroundStyle(MWTheme.muted);Text(count.formatted()).font(.title2.bold().monospacedDigit())}
             .frame(maxWidth:.infinity,alignment:.leading).padding(13).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:10))
     }
     private func row(_ title:String,_ subtitle:String,_ icon:String)->some View{
-        HStack(spacing:12){Image(systemName:icon).font(.title3).frame(width:40).foregroundStyle(MWTheme.purple);VStack(alignment:.leading,spacing:4){Text(title).font(.headline);Text(subtitle).font(.caption).foregroundStyle(MWTheme.muted)};Spacer();Image(systemName:"chevron.right").font(.caption)}
+        HStack(spacing:12){Image(systemName:icon).font(MWType.section).frame(width:40).foregroundStyle(MWTheme.purple);VStack(alignment:.leading,spacing:4){Text(title).font(MWType.card);Text(subtitle).font(MWType.chapter).foregroundStyle(MWTheme.muted)};Spacer();Image(systemName:"chevron.right").font(MWType.chapter)}
             .padding(.vertical,4).contentShape(Rectangle())
     }
     private func load()async{do{data=try await api.studioDashboard();message=nil}catch{message=error.localizedDescription}}
@@ -52,7 +52,7 @@ struct HomeLayoutEditor:View{
             ForEach($sections){$section in
                 VStack(alignment:.leading,spacing:8){
                     Toggle(section.label,isOn:$section.enabled)
-                    TextField("Özel başlık",text:$section.title).font(.subheadline)
+                    TextField("Özel başlık",text:$section.title).font(MWType.body)
                     if section.key.hasPrefix("collection-"){
                         NavigationLink("Seri seç (\(section.seriesIds.count))"){
                             List(series){item in
@@ -85,7 +85,7 @@ struct StudioAssets:View{
                     ForEach(config.items){banner in
                         if let item=rows.first(where:{Int($0.id)==banner.seriesId}){
                             if preview{SpotlightSlide(banner:banner,item:item,interactive:false).frame(height:320).clipShape(RoundedRectangle(cornerRadius:12))}
-                            else{HStack{RemoteArtwork(url:api.url(banner.image.isEmpty ? item.bannerUrl ?? item.coverUrl:banner.image)).frame(width:105,height:65).clipShape(RoundedRectangle(cornerRadius:8));VStack(alignment:.leading){Text(banner.title.isEmpty ? item.title:banner.title);if !banner.image.isEmpty{Text(banner.image).font(.caption2).lineLimit(2).textSelection(.enabled)}};Spacer()}}
+                            else{HStack{RemoteArtwork(url:api.url(banner.image.isEmpty ? item.bannerUrl ?? item.coverUrl:banner.image)).frame(width:105,height:65).clipShape(RoundedRectangle(cornerRadius:8));VStack(alignment:.leading){Text(banner.title.isEmpty ? item.title:banner.title);if !banner.image.isEmpty{Text(banner.image).font(MWType.chapter).lineLimit(2).textSelection(.enabled)}};Spacer()}}
                         }
                     }
                     if config.items.isEmpty{Text("Henüz kayıtlı banner yok.").foregroundStyle(MWTheme.muted)}
@@ -105,7 +105,7 @@ struct StudioHistory:View{
         List{
             if let message{Text(message).foregroundStyle(.orange)}
             Button("Önceki yapılandırmayı geri yükle",role:.destructive){confirm=true}.disabled(config==nil)
-            if let data{ForEach(data.logs){log in VStack(alignment:.leading){Text(log.action).font(.headline);Text(log.createdAt ?? "").font(.caption);if let details=log.details{Text(details).font(.caption2).foregroundStyle(MWTheme.muted)}}}}
+            if let data{ForEach(data.logs){log in VStack(alignment:.leading){Text(log.action).font(MWType.card);Text(log.createdAt ?? "").font(MWType.chapter);if let details=log.details{Text(details).font(MWType.chapter).foregroundStyle(MWTheme.muted)}}}}
         }.navigationTitle("İşlem geçmişi").task{await load()}
         .confirmationDialog("Önceki vitrin geri yüklensin mi?",isPresented:$confirm){Button("Geri yükle",role:.destructive){Task{guard let config else{return};do{_ = try await api.changeSpotlight(.init(revision:config.revision,action:"rollback"));await load()}catch{message=error.localizedDescription}}}}
     }

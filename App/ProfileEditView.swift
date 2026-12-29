@@ -15,7 +15,7 @@ struct ProfileEditView: View {
             Section("Profil") {
                 TextField("Görünen ad", text: $displayName).textInputAutocapitalization(.words)
                 TextField("Biyografi", text: $bio, axis: .vertical).lineLimit(3...7)
-                Text("\(bio.count) / 300").font(.caption).foregroundStyle(MWTheme.muted)
+                Text("\(bio.count) / 300").font(MWType.chapter).foregroundStyle(MWTheme.muted)
             }
             if let message { Text(message).foregroundStyle(.green) }
             Button { Task { await save() } } label: { if busy { ProgressView() } else { Text("Profili kaydet") } }

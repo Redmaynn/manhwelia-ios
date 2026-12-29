@@ -4,8 +4,8 @@ import UIKit
 enum MWTheme {
     static let gold = Color(red: 0.96, green: 0.78, blue: 0.42)
     static let raised = Color(red: 0.125, green: 0.145, blue: 0.212)
-    static let heading = Font.title2.weight(.bold)
-    static let caption = Font.caption.weight(.medium)
+    static let heading = MWType.screen
+    static let caption = MWType.chapter
     static let gutter: CGFloat = 16, gap: CGFloat = 12, radius: CGFloat = 8
     static let coverRatio: CGFloat = 2.0 / 3.0
     static let motion = Animation.easeOut(duration: 0.2)
@@ -30,7 +30,7 @@ struct RootView: View {
                 .tabItem { Label("Keşfet", systemImage: "magnifyingglass") }.tag(1)
             NavigationStack { SavedLibraryView() }
                 .tabItem { Label("Kütüphane", systemImage: selection == 2 ? "books.vertical.fill" : "books.vertical") }.tag(2)
-            NavigationStack { AccountView() }
+            NavigationStack { AccountView(onGuest: { selection = 1 }) }
                 .tabItem { Label("Hesap", systemImage: selection == 3 ? "person.crop.circle.fill" : "person.crop.circle") }.tag(3)
         }
         .onChange(of: selection) { _ in UISelectionFeedbackGenerator().selectionChanged() }

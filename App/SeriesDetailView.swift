@@ -37,29 +37,29 @@ struct SeriesDetailView: View {
                     }
                     if !chapters.isEmpty { Label("\(chapters.count) bölüm", systemImage: "books.vertical") }
                     if let type = (detail?.series ?? series).type, !type.isEmpty { Text(type) }
-                }.font(.caption.bold()).foregroundStyle(MWTheme.muted)
+                }.font(MWType.chapter).foregroundStyle(MWTheme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical,4)
                 if let text = (detail?.series ?? series).description, !text.isEmpty {
                     Button { withAnimation { expanded.toggle() } } label: {
                         HStack(alignment: .top) {
-                            Text(text).lineSpacing(MWTheme.lineGap).font(.subheadline).lineLimit(expanded ? nil : 3)
+                            Text(text).lineSpacing(MWTheme.lineGap).font(MWType.body).lineLimit(expanded ? nil : 3)
                                 .multilineTextAlignment(.leading).foregroundStyle(MWTheme.muted)
                             Spacer(minLength: 0)
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.bold())
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(MWType.chapter)
                         }
                     }
                 }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 if let error {
                     Text(error).foregroundStyle(.orange)
-                    Button("Yeniden dene") { Task { await load() } }
+                    Button("Tekrar dene") { Task { await load() } }
                 }
                 if !chapters.isEmpty { chapterList }
                 else if !loading && error == nil { Text("Henüz bölüm yayımlanmadı.") }
                 let related = api.recommendations(for: series.id)
                 if !related.isEmpty {
-                    Text("Benzer seriler").font(.title3.bold())
+                    Text("Benzer seriler").font(MWType.section)
                     ScrollView(.horizontal,showsIndicators: false) {
                         LazyHStack(spacing: 12) {
                             ForEach(related) { item in
@@ -107,7 +107,7 @@ struct SeriesDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.caption).padding(7).background(.black.opacity(0.65), in: Circle()).padding(6)
+                            .font(MWType.chapter).padding(7).background(.black.opacity(0.65), in: Circle()).padding(6)
                     }
                     .onTapGesture { expandedCover = true }
                     .accessibilityAddTraits(.isButton)
@@ -118,14 +118,14 @@ struct SeriesDetailView: View {
                             RemoteArtwork(url: api.url(series.coverUrl), fit: true)
                                 .padding(.vertical, 48)
                             Button { expandedCover = false } label: {
-                                Image(systemName: "xmark.circle.fill").font(.title).foregroundStyle(.white).padding()
+                                Image(systemName: "xmark.circle.fill").font(MWType.large).foregroundStyle(.white).padding()
                             }.accessibilityLabel("Kapat")
                         }
                     }
                 VStack(alignment: .leading,spacing: 8) {
-                    if let status = series.status { Text(status).font(.caption.bold()).foregroundStyle(MWTheme.mint) }
-                    Text(series.title).font(.system(size: 23,weight: .semibold)).minimumScaleFactor(0.8).lineLimit(4)
-                    Text(series.topics.prefix(3).joined(separator: " • ")).font(.caption).foregroundStyle(MWTheme.muted)
+                    if let status = series.status { Text(status).font(MWType.chapter).foregroundStyle(MWTheme.mint) }
+                    Text(series.title).font(MWType.screen).minimumScaleFactor(0.8).lineLimit(4)
+                    Text(series.topics.prefix(3).joined(separator: " • ")).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                 }
             }.padding(14)
         }.frame(minHeight: 320,alignment:.bottom).padding(.horizontal,-16)
@@ -137,7 +137,7 @@ struct SeriesDetailView: View {
             if let target = recent ?? chapters.last {
                 NavigationLink { ReaderView(series: series, chapter: target) } label: {
                     Label(recent == nil ? "Okumaya başla" : "Devam · \(target.chapterNumber.formatted())", systemImage: "play.fill")
-                        .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                        .font(MWType.button).lineLimit(1).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity).frame(height: 46).background(MWTheme.accent,in: RoundedRectangle(cornerRadius:10))
                 }.buttonStyle(.plain).accessibilityIdentifier("series-read")
             }
@@ -151,11 +151,11 @@ struct SeriesDetailView: View {
     private var chapterList: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Bölümler").font(.title3.bold())
-                Text("\(chapters.count)").font(.caption.bold()).foregroundStyle(MWTheme.muted)
+                Text("Bölümler").font(MWType.section)
+                Text("\(chapters.count)").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                 Spacer()
                 Button { ascending.toggle() } label: {
-                    Label(ascending ? "İlkten" : "Sondan",systemImage: "arrow.up.arrow.down").font(.caption.bold())
+                    Label(ascending ? "İlkten" : "Sondan",systemImage: "arrow.up.arrow.down").font(MWType.chapter)
                 }
             }
             HStack {
@@ -163,7 +163,7 @@ struct SeriesDetailView: View {
                 TextField("Bölüm ara",text: $chapterQuery)
                 Button { unreadOnly.toggle() } label: {
                     Label("Açılmamış",systemImage: unreadOnly ? "checkmark.circle.fill" : "circle")
-                        .font(.caption.bold()).foregroundStyle(unreadOnly ? MWTheme.mint : MWTheme.muted)
+                        .font(MWType.chapter).foregroundStyle(unreadOnly ? MWTheme.mint : MWTheme.muted)
                 }
             }.padding(13).background(MWTheme.surface,in: RoundedRectangle(cornerRadius: 13))
             let matches = filteredChapters
@@ -177,11 +177,11 @@ struct SeriesDetailView: View {
                                 .foregroundStyle(api.progressFraction(for: chapter.id) >= 1 || chapter.id == resumeID ? MWTheme.mint : MWTheme.purple)
                                 .frame(width: 32,height: 32).background(MWTheme.surface,in: Circle())
                             VStack(alignment: .leading,spacing: 5) {
-                                Text(chapter.label).font(.subheadline.bold()).lineLimit(1)
-                                if let date = chapter.addedDate { Text(date).font(.caption2).foregroundStyle(MWTheme.muted) }
+                                Text(chapter.label).font(MWType.button).lineLimit(1)
+                                if let date = chapter.addedDate { Text(date).font(MWType.chapter).foregroundStyle(MWTheme.muted) }
                                 if api.progress(for: chapter.id) > 0 {
                                     ProgressView(value: api.progressFraction(for: chapter.id)).tint(MWTheme.mint)
-                                    Text(api.progressFraction(for: chapter.id) >= 1 ? "Son sayfaya ulaşıldı" : "Sayfa \(api.progress(for: chapter.id))").font(.caption2).foregroundStyle(MWTheme.muted)
+                                    Text(api.progressFraction(for: chapter.id) >= 1 ? "Son sayfaya ulaşıldı" : "Sayfa \(api.progress(for: chapter.id))").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                 }
                             }
                             Spacer()
@@ -190,14 +190,14 @@ struct SeriesDetailView: View {
                             } else if let last = lastRead, chapter.chapterNumber > last.chapterNumber, api.progress(for:chapter.id) == 0 {
                                 Text("Yeni").font(MWTheme.caption).foregroundStyle(MWTheme.mint)
                             }
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)
+                            Image(systemName: "chevron.right").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                         }.padding(.vertical,10).background(chapter.id == resumeID ? MWTheme.purple.opacity(0.10) : Color.clear).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
                 }
                 if matches.count > chapterLimit {
                     Button("Daha fazla bölüm göster") { chapterLimit += 50 }
-                        .font(.subheadline.bold()).frame(maxWidth: .infinity).padding(14)
+                        .font(MWType.button).frame(maxWidth: .infinity).padding(14)
                 }
             }
             .onChange(of: chapterQuery) { _ in chapterLimit = 50 }

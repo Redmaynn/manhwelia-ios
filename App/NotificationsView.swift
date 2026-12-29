@@ -19,12 +19,12 @@ struct NotificationsView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Text(item.title ?? "Bildirim").font(.subheadline.bold()).foregroundStyle(.primary)
+                                Text(item.title ?? "Bildirim").font(MWType.button).foregroundStyle(.primary)
                                 Spacer()
                                 if item.isRead == 0 { Circle().fill(MWTheme.purple).frame(width: 8, height: 8) }
                             }
-                            Text(item.body ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(3)
-                            if let created = item.createdAt { Text(created).font(.caption2).foregroundStyle(.tertiary) }
+                            Text(item.body ?? "").font(MWType.chapter).foregroundStyle(.secondary).lineLimit(3)
+                            if let created = item.createdAt { Text(created).font(MWType.chapter).foregroundStyle(.tertiary) }
                         }.padding(.vertical, 5)
                     }
                 }

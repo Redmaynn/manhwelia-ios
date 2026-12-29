@@ -23,7 +23,7 @@ struct Brand: View {
                 p.closeSubpath()
             }.fill(LinearGradient(colors: [.white, MWTheme.purple, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 32,height: 30)
-            Text("Manhwelia").font(.system(size: 21, weight: .bold)).tracking(-0.9)
+            Text("Manhwelia").font(MWType.screen).tracking(-0.4)
         }
     }
 }
@@ -37,7 +37,7 @@ struct SaveButton: View {
             api.toggleLocalFavorite(item.id)
         } label: {
             Image(systemName: saved ? "bookmark.fill" : "bookmark")
-                .font(.body.bold()).foregroundStyle(saved ? MWTheme.mint : Color.white)
+                .font(MWType.card).foregroundStyle(saved ? MWTheme.mint : Color.white)
                 .frame(width: 44,height: 44).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
         }.animation(MWTheme.motion,value:saved).buttonStyle(.plain).disabled(api.pendingFavoriteIDs.contains(item.id)).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
     }
@@ -52,19 +52,19 @@ struct PosterTile: View {
                 .overlay(alignment: .bottomLeading) {
                     if let rating = item.ratingAvg {
                         Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
-                            .font(.caption2.bold()).foregroundStyle(.white)
+                            .font(MWType.chapter).foregroundStyle(.white)
                             .padding(6).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6)).padding(6)
                     }
                 }
-            Text(item.title).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)
+            Text(item.title).font(MWType.button).lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
             HStack(spacing: 4) {
                 if let number = api.latestNumber(item.id) {
-                    Text("Bölüm \(number.formatted())").font(.caption2.bold()).lineLimit(1)
+                    Text("Bölüm \(number.formatted())").font(MWType.chapter).lineLimit(1)
                 }
                 Spacer(minLength: 2)
                 if api.favoriteIDs.contains(item.id) {
-                    Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(MWTheme.mint)
+                    Image(systemName: "bookmark.fill").font(MWType.chapter).foregroundStyle(MWTheme.mint)
                 }
             }.foregroundStyle(MWTheme.muted)
         }.foregroundStyle(.white)
@@ -117,7 +117,7 @@ struct Showcase: View {
                         }.buttonStyle(.plain).accessibilityLabel("Vitrin \(i + 1)")
                     }
                     Button { paused.toggle() } label: {
-                        Image(systemName: paused ? "play.fill" : "pause.fill").font(.caption2)
+                        Image(systemName: paused ? "play.fill" : "pause.fill").font(MWType.chapter)
                             .frame(width: 32, height: 28)
                     }.accessibilityLabel(paused ? "Otomatik geçişi başlat" : "Otomatik geçişi durdur")
                 }
@@ -176,7 +176,7 @@ struct SpotlightSlide: View {
                 LinearGradient(colors: [.clear,.black.opacity(0.10),MWTheme.background.opacity(0.88)], startPoint:.top,endPoint:.bottom)
                 VStack(alignment: alignment, spacing: compact ? 5 : 7) {
                     if !banner.tag.isEmpty {
-                        Text(banner.tag.uppercased()).font(.caption2.weight(.heavy)).tracking(1)
+                        Text(banner.tag).font(MWType.chapter).tracking(1)
                             .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.52), in: Capsule())
                     }
                     if let localLogo {
@@ -184,7 +184,7 @@ struct SpotlightSlide: View {
                     } else if !banner.logo.isEmpty {
                         RemoteArtwork(url: api.url(banner.logo), fit: true).frame(width: 150, height: 36)
                     }
-                    Text(title).font(.system(size: compact ? min(25, banner.titleSize) : banner.titleSize, weight: .heavy))
+                    Text(title).font(MWType.spotlight(compact ? min(25, banner.titleSize) : banner.titleSize))
                         .foregroundStyle(Color.spotlightHex(banner.titleColor)).lineLimit(2).minimumScaleFactor(0.74)
                         .multilineTextAlignment(textAlignment)
                     HStack(spacing: 7) {
@@ -194,12 +194,12 @@ struct SpotlightSlide: View {
                         if let kind = item.type, !kind.isEmpty { Text(kind) }
                         if let status = item.status, !status.isEmpty { Text(status) }
                         if banner.showChapter, let number = api.latestNumber(item.id) { Text("Bölüm \(number.formatted())") }
-                    }.font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                    }.font(MWType.chapter).lineLimit(1).minimumScaleFactor(0.75)
                     if banner.showGenres && !item.topics.isEmpty {
-                        Text(item.topics.prefix(3).joined(separator: " · ")).font(.caption).lineLimit(1)
+                        Text(item.topics.prefix(3).joined(separator: " · ")).font(MWType.chapter).lineLimit(1)
                     }
                     if banner.showDescription && !compact && !description.isEmpty {
-                        Text(description).font(.footnote).lineLimit(2).multilineTextAlignment(textAlignment)
+                        Text(description).font(MWType.secondary).lineLimit(2).multilineTextAlignment(textAlignment)
                     }
                     HStack(spacing: 7) {
                         if interactive {
@@ -221,7 +221,7 @@ struct SpotlightSlide: View {
         }
     }
     private var primary: some View {
-        Label(banner.buttonText, systemImage: "play.fill").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.72)
+        Label(banner.buttonText, systemImage: "play.fill").font(MWType.button).lineLimit(1).minimumScaleFactor(0.72)
             .padding(.horizontal,16).frame(height: 44)
             .background(Color.spotlightHex(banner.accent, fallback: MWTheme.purple), in: RoundedRectangle(cornerRadius: 9))
     }
@@ -262,7 +262,7 @@ private struct ShowcaseReader: View {
             } else if let message {
                 VStack {
                     Text(message)
-                    Button("Yeniden dene") { retry += 1 }
+                    Button("Tekrar dene") { retry += 1 }
                 }
             } else {
                 ProgressView("Bölüm açılıyor…")
