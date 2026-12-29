@@ -31,10 +31,10 @@ struct AccountView: View {
             VStack(spacing: 22) {
                 if api.user == nil {
                     ZStack(alignment:.bottomLeading) {
-                        Image("HomeArtwork").resizable().scaledToFill()
+                        Color.clear.overlay { Image("HomeArtwork").resizable().scaledToFill() }.clipped()
                         LinearGradient(colors:[.clear,MWTheme.background.opacity(0.95)],startPoint:.top,endPoint:.bottom)
                         VStack(alignment:.leading,spacing:6){Brand();Text("Hikâyene kaldığın yerden devam et").font(.subheadline.bold())}.padding(16)
-                    }.frame(height:148).frame(maxWidth:.infinity).clipped().clipShape(RoundedRectangle(cornerRadius:14))
+                    }.frame(height:180).padding(.horizontal,-20).padding(.top,-20)
                 }
                 if let user = api.user {
                     if let banner = user.bannerUrl, let url = api.url(banner) {
@@ -45,6 +45,11 @@ struct AccountView: View {
                     }
                     Text(user.displayName ?? user.username ?? "Manhwelia okuyucusu").font(.title2.bold())
                     Text("@\(user.username ?? "okuyucu")").foregroundStyle(MWTheme.muted)
+                    if let role = user.role { Text(role.uppercased()).font(.caption.bold()).tracking(1).foregroundStyle(MWTheme.purple) }
+                    HStack(spacing:16) {
+                        Label("\(api.favoriteIDs.count) favori",systemImage:"bookmark.fill")
+                        Label("\(api.localHistory().count) seri",systemImage:"book.fill")
+                    }.font(.subheadline.bold()).foregroundStyle(MWTheme.muted)
                     Button(role: .destructive) { Task { await api.logout() } } label: { Label("Oturumu kapat", systemImage: "rectangle.portrait.and.arrow.right") }
                         .buttonStyle(.bordered).tint(.red)
                     NavigationLink { ProfileEditView() } label: { Label("Profil bilgilerini düzenle", systemImage: "person.crop.circle.badge.checkmark").frame(maxWidth: .infinity, alignment: .leading) }
@@ -57,10 +62,13 @@ struct AccountView: View {
                             TextField("Kullanıcı adı", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .padding(14).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 13))
                         }
-                        TextField(mode == .login ? "E-posta veya kullanıcı adı" : "E-posta", text: $identifier)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username).focused($editingAuth)
-                                .padding(12).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 10))
                         HStack {
+                            Image(systemName:"at").foregroundStyle(MWTheme.muted)
+                            TextField(mode == .login ? "E-posta veya kullanıcı adı" : "E-posta", text: $identifier)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username).focused($editingAuth)
+                        }.padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                        HStack {
+                            Image(systemName:"lock").foregroundStyle(MWTheme.muted)
                             Group {
                                 if showPassword { TextField("Şifre", text: $password) }
                                 else { SecureField("Şifre", text: $password) }
@@ -68,7 +76,7 @@ struct AccountView: View {
                                 .textContentType(mode == .register ? .newPassword : .password)
                             Button { showPassword.toggle() } label: { Image(systemName: showPassword ? "eye.slash" : "eye").frame(width: 32, height: 32) }
                                 .accessibilityLabel(showPassword ? "Şifreyi gizle" : "Şifreyi göster")
-                        }.padding(10).background(MWTheme.background, in: RoundedRectangle(cornerRadius: 10))
+                        }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
                         if needsTwoFactor {
                             TextField("Doğrulama veya kurtarma kodu", text: $totpCode)
                                 .textInputAutocapitalization(.characters).autocorrectionDisabled()
@@ -119,7 +127,7 @@ struct AccountView: View {
                         } else {
                             Button("Girişe dön") { changeMode(.login) }.font(.caption.bold()).tint(MWTheme.purple)
                         }
-                    }.padding(16).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                    }.padding(.vertical,4)
                 }
                 if api.canManageSpotlight {
                     NavigationLink { StudioDashboard() } label: {
@@ -148,7 +156,7 @@ struct AccountView: View {
                         Label(cacheCleared ? "Görsel önbelleği temizlendi" : "Görsel önbelleğini temizle", systemImage: cacheCleared ? "checkmark.circle" : "trash")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }.buttonStyle(.plain)
-                }.padding(14).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                }.padding(.vertical,8)
                 NavigationLink { SupportView() } label: {
                     Label("Destek talebi", systemImage: "questionmark.bubble")
                         .frame(maxWidth: .infinity, alignment: .leading)

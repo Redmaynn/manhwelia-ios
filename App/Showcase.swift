@@ -39,7 +39,7 @@ struct SaveButton: View {
             Image(systemName: saved ? "bookmark.fill" : "bookmark")
                 .font(.body.bold()).foregroundStyle(saved ? MWTheme.mint : Color.white)
                 .frame(width: 44,height: 44).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain).disabled(api.pendingFavoriteIDs.contains(item.id)).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
+        }.animation(MWTheme.motion,value:saved).buttonStyle(.plain).disabled(api.pendingFavoriteIDs.contains(item.id)).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
     }
 }
 
@@ -102,8 +102,8 @@ struct Showcase: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .simultaneousGesture(TapGesture().onEnded { paused = true })
-            .frame(height: vertical == .compact ? 224 : (horizontal == .regular ? 400 : 340))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .frame(height: vertical == .compact ? 252 : (horizontal == .regular ? 440 : 372))
+
             if items.count > 1 {
                 HStack(spacing: 6) {
                     ForEach(items.indices, id: \.self) { i in
@@ -123,7 +123,7 @@ struct Showcase: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
+
         .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in paused = true })
         .onAppear { visible = true }
         .onDisappear { visible = false }
@@ -165,7 +165,7 @@ struct SpotlightSlide: View {
     }
     var body: some View {
         GeometryReader { geo in
-            let compact = geo.size.height < 260
+            let compact = geo.size.height < 280
             ZStack(alignment: .bottom) {
                 if let localImage {
                     SpotlightCrop(image: localImage, focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
@@ -173,6 +173,7 @@ struct SpotlightSlide: View {
                     RemoteArtwork(url: imageURL, fallback: api.url(item.coverUrl), focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 }
                 LinearGradient(colors: [Color.black.opacity(banner.shade), Color.black.opacity(banner.shade * 0.7), .clear], startPoint: gradientStart, endPoint: gradientEnd)
+                LinearGradient(colors: [.clear,.black.opacity(0.12),MWTheme.background.opacity(0.94)], startPoint:.top,endPoint:.bottom)
                 VStack(alignment: alignment, spacing: compact ? 5 : 7) {
                     if !banner.tag.isEmpty {
                         Text(banner.tag.uppercased()).font(.caption2.weight(.heavy)).tracking(1)
@@ -188,7 +189,7 @@ struct SpotlightSlide: View {
                         .multilineTextAlignment(textAlignment)
                     HStack(spacing: 7) {
                         if banner.showRating, let rating = item.ratingAvg {
-                            Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill").foregroundStyle(.yellow)
+                            Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill").foregroundStyle(MWTheme.gold)
                         }
                         if let kind = item.type, !kind.isEmpty { Text(kind) }
                         if let status = item.status, !status.isEmpty { Text(status) }
@@ -215,17 +216,17 @@ struct SpotlightSlide: View {
                     }.frame(maxWidth: .infinity, alignment: buttonAlignment)
                 }
                 .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: banner.titlePosition == "leading" ? .leading : (banner.titlePosition == "trailing" ? .trailing : .center))
-                .padding(12)
+                .padding(16)
             }.frame(width: geo.size.width,height: geo.size.height).clipped()
         }
     }
     private var primary: some View {
         Label(banner.buttonText, systemImage: "play.fill").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.72)
-            .padding(.horizontal, 12).frame(height: 44)
+            .padding(.horizontal,16).frame(height: 44)
             .background(Color.spotlightHex(banner.accent, fallback: MWTheme.purple), in: RoundedRectangle(cornerRadius: 9))
     }
     private var detailLabel: some View {
-        Label("Seri hakkında", systemImage: "info.circle").font(.caption.bold()).lineLimit(1)
+        Label("Seri hakkında", systemImage: "info.circle").labelStyle(.iconOnly).font(.caption.bold()).lineLimit(1)
             .minimumScaleFactor(0.65).padding(.horizontal, 9).frame(height: 44)
             .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
     }

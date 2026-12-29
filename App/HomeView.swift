@@ -14,7 +14,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 if let notice=api.libraryNotice{Text(notice).font(.caption).foregroundStyle(.orange).padding(.horizontal,16)}
                 if api.offlineCatalog {
                     Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(.caption).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
@@ -39,7 +39,7 @@ struct HomeView: View {
                 ForEach(spotlight?.home ?? HomeSection.defaults) { section in
                     if section.enabled { homeSection(section) }
                 }
-            }.padding(.top,6).padding(.bottom,26)
+            }.padding(.top,0).padding(.bottom,26)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack {
@@ -49,6 +49,11 @@ struct HomeView: View {
                         Image(systemName: "magnifyingglass").font(.headline).frame(width: 44,height: 44)
                             .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 11))
                     }.accessibilityLabel("Seri ara")
+                    NavigationLink { AccountView() } label: {
+                        if let path = api.user?.avatarUrl {
+                            RemoteArtwork(url: api.url(path)).frame(width:32,height:32).clipShape(Circle())
+                        } else { Image(systemName:"person.crop.circle").font(.title2).frame(width:44,height:44) }
+                    }.accessibilityLabel("Profilim")
                 }.padding(.horizontal,18)
                 .padding(.vertical, 4)
                 .background(MWTheme.background)
@@ -58,7 +63,7 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { api.refreshCatalog(); await load(); await loadSpotlight(force: true) }
         .task { if data == nil { await load() }; await loadSpotlight() }
-        .onAppear { history = api.localHistory(); Task { await loadSpotlight() } }
+        .onAppear { history = api.localHistory() }
         .onChange(of:api.user?.id){_ in history=api.localHistory()}
         .onChange(of:api.libraryRevision){_ in history=api.localHistory()}
     }
@@ -70,22 +75,48 @@ struct HomeView: View {
             if !items.isEmpty{Showcase(items:items,settings:spotlight?.settings ?? SpotlightSettings(),tint:$artworkColor).id(items.map{$0.banner.id}.joined(separator:",")+String(spotlight?.revision ?? 0))}
         case "promotions":
             let banners=(spotlight?.promotions ?? []).compactMap{banner in spotlightSeries.first{Int($0.id)==banner.seriesId}.map{(banner,$0)}}
-            if !banners.isEmpty{VStack(alignment:.leading,spacing:10){Text(section.label).font(.title3.bold()).padding(.horizontal,16);ForEach(banners.indices,id:\.self){idx in SpotlightSlide(banner:banners[idx].0,item:banners[idx].1).frame(height:270).clipShape(RoundedRectangle(cornerRadius:12)).padding(.horizontal,16)}}}
+            if !banners.isEmpty{VStack(alignment:.leading,spacing:10){Text(section.label).font(MWTheme.heading).padding(.horizontal,16);ForEach(banners.indices,id:\.self){idx in SpotlightSlide(banner:banners[idx].0,item:banners[idx].1).frame(height:270).clipShape(RoundedRectangle(cornerRadius:12)).padding(.horizontal,16)}}}
         case "continue": if !history.isEmpty{resumeShelf(title:section.label)}
         case "updates": if let items=data?.latest,!items.isEmpty{updates(items,title:section.label)}
         case "new": shelf(section.label,items:Array((data?.newSeries ?? []).prefix(10)))
         case "weekly": shelf(section.label,items:data?.trending ?? [])
         case "recommendations": shelf(section.label,items:api.recommendations())
-        case "popular": shelf(section.label,items:data?.popular ?? [])
+        case "popular": ranking(section.label, data?.popular ?? [])
         case "editor": shelf(section.label,items:data?.editorsPicks ?? [])
         default: shelf(section.label,items:section.seriesIds.compactMap{id in spotlightSeries.first{Int($0.id)==id}})
+        }
+    }
+
+    @ViewBuilder private func ranking(_ title: String, _ items: [SeriesCard]) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(MWTheme.heading).padding(.horizontal,16)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 20) {
+                        ForEach(0..<min(items.count,10), id: \.self) { index in
+                            NavigationLink(value: items[index]) {
+                                VStack(alignment:.leading, spacing: 8) {
+                                    CoverView(path: items[index].coverUrl,width:128)
+                                        .overlay(alignment:.bottomLeading) {
+                                            Text(String(index+1)).font(.system(size:76,weight:.black,design:.rounded))
+                                                .italic().tracking(-6).foregroundStyle(index == 0 ? MWTheme.gold : Color.white)
+                                                .shadow(color:.black.opacity(0.8),radius:5,y:2).offset(x:-26,y:10)
+                                        }.padding(.leading,26)
+                                    Text(items[index].title).font(.subheadline.bold()).lineLimit(2,reservesSpace:true)
+                                        .multilineTextAlignment(.leading)
+                                }.frame(width:154)
+                            }.buttonStyle(.plain)
+                        }
+                    }.padding(.horizontal,16)
+                }
+            }
         }
     }
 
     private func updates(_ items:[SeriesCard],title:String) -> some View {
         LazyVStack(spacing: 8) {
             HStack {
-                Text(title).font(.title3.bold())
+                Text(title).font(MWTheme.heading)
                 Spacer()
                 if items.count > 4 {
                     Button(showAllUpdates ? "Daha az" : "Daha fazla") { showAllUpdates.toggle() }
@@ -118,7 +149,7 @@ struct HomeView: View {
 
     private func resumeShelf(title:String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.title3.bold()).padding(.horizontal, 18)
+            Text(title).font(MWTheme.heading).padding(.horizontal, 18)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(Array(history.prefix(8))) { item in
@@ -128,7 +159,7 @@ struct HomeView: View {
                             ReaderView(series: series, chapter: chapter)
                         } label: {
                             HStack(spacing: 12) {
-                                CoverView(path: item.coverUrl, width: 52)
+                                CoverView(path: item.coverUrl, width: 72)
                                 VStack(alignment: .leading, spacing: 7) {
                                     Text(item.seriesTitle).font(.subheadline.bold()).lineLimit(2)
                                     Text("Bölüm \(item.chapterNumber.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
@@ -139,7 +170,7 @@ struct HomeView: View {
                                     Label("Devam et", systemImage: "play.fill").font(.caption.bold()).foregroundStyle(MWTheme.purple)
                                 }
                                 Spacer(minLength: 0)
-                            }.padding(9).frame(width: 235, alignment: .leading)
+                            }.padding(9).frame(width: 266, alignment: .leading)
                              .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
                         }.buttonStyle(.plain)
                     }
@@ -153,11 +184,11 @@ struct HomeView: View {
     private func shelf(_ title: String, items: [SeriesCard]) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.title3.bold()).padding(.horizontal,18)
+                Text(title).font(MWTheme.heading).padding(.horizontal,18)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 13) {
                         ForEach(items) { item in
-                            NavigationLink(value: item) { PosterTile(item: item).frame(width: horizontalSize == .regular ? 154 : 118) }.buttonStyle(.plain)
+                            NavigationLink(value: item) { PosterTile(item: item).frame(width: horizontalSize == .regular ? 164 : 132) }.buttonStyle(.plain)
                         }
                     }.padding(.horizontal,18)
                 }

@@ -7,9 +7,9 @@ struct CoverView: View {
 
     var body: some View {
         MWTheme.surface
-            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .aspectRatio(MWTheme.coverRatio, contentMode: .fit)
             .overlay { RemoteArtwork(url: api.url(path), trimCoverBars: true) }
             .frame(width: width)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: MWTheme.radius, style: .continuous))
     }
 }

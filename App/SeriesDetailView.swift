@@ -33,13 +33,13 @@ struct SeriesDetailView: View {
                 HStack(spacing: 12) {
                     if let rating = (detail?.series ?? series).ratingAvg {
                         Label("\(rating.formatted(.number.precision(.fractionLength(1)))) / 10", systemImage: "star.fill")
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(MWTheme.gold)
                     }
                     if !chapters.isEmpty { Label("\(chapters.count) bölüm", systemImage: "books.vertical") }
                     if let type = (detail?.series ?? series).type, !type.isEmpty { Text(type) }
                 }.font(.caption.bold()).foregroundStyle(MWTheme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.vertical,4)
                 if let text = (detail?.series ?? series).description, !text.isEmpty {
                     Button { withAnimation { expanded.toggle() } } label: {
                         HStack(alignment: .top) {
@@ -74,22 +74,36 @@ struct SeriesDetailView: View {
         }.background(MWTheme.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement:.navigationBarTrailing) {
+                if let link = shareURL { ShareLink(item:link).accessibilityLabel("Seriyi paylaş") }
+            }
+        }
         .sheet(isPresented: $showComments) { CommentsView(targetType: "series", targetId: series.id) }
         .task { if detail == nil { await load() } }
         .onAppear { resumeID = api.localHistory().first { $0.seriesId == series.id }?.chapterId }
     }
 
+    private var shareURL: URL? {
+        let raw = series.title.lowercased().replacingOccurrences(of:"ı",with:"i")
+            .folding(options:.diacriticInsensitive,locale:Locale(identifier:"en_US_POSIX"))
+            .replacingOccurrences(of:"[^a-z0-9]+",with:"-",options:.regularExpression)
+            .trimmingCharacters(in:CharacterSet(charactersIn:"-"))
+        let slug = String(raw.prefix(100)).trimmingCharacters(in:CharacterSet(charactersIn:"-"))
+        return URL(string:"https://manhwelia.com/series/\(slug.isEmpty ? "seri" : slug)-\(series.id)")
+    }
+
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            if let banner = series.bannerUrl, banner != series.coverUrl {
-                RemoteArtwork(url: api.url(banner))
+            if let banner = series.bannerUrl ?? series.coverUrl {
+                RemoteArtwork(url: api.url(banner), fallback: api.url(series.coverUrl),focusY:0.28)
             } else {
                 LinearGradient(colors: [coverTint.opacity(0.55), MWTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
             LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
                 RemoteArtwork(url: api.url(series.coverUrl), trimCoverBars: true) { coverTint = $0 }
-                    .frame(width: 136, height: 204)
+                    .aspectRatio(MWTheme.coverRatio,contentMode:.fit).frame(width:116).shadow(color:.black.opacity(0.4),radius:8,y:5)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -114,7 +128,7 @@ struct SeriesDetailView: View {
                     Text(series.topics.prefix(3).joined(separator: " • ")).font(.caption).foregroundStyle(MWTheme.muted)
                 }
             }.padding(14)
-        }.frame(height: 238).clipShape(RoundedRectangle(cornerRadius: 16))
+        }.frame(minHeight: 320,alignment:.bottom).padding(.horizontal,-16)
     }
 
     private var actions: some View {
@@ -124,7 +138,7 @@ struct SeriesDetailView: View {
                 NavigationLink { ReaderView(series: series, chapter: target) } label: {
                     Label(recent == nil ? "Okumaya başla" : "Devam · \(target.chapterNumber.formatted())", systemImage: "play.fill")
                         .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                        .frame(maxWidth: .infinity).frame(height: 46).background(MWTheme.accent,in: Capsule())
+                        .frame(maxWidth: .infinity).frame(height: 46).background(MWTheme.accent,in: RoundedRectangle(cornerRadius:10))
                 }.buttonStyle(.plain).accessibilityIdentifier("series-read")
             }
             SaveButton(item: series)
@@ -169,8 +183,13 @@ struct SeriesDetailView: View {
                                 }
                             }
                             Spacer()
+                            if chapter.id == resumeID {
+                                Text("Devam").font(MWTheme.caption).foregroundStyle(MWTheme.purple)
+                            } else if let last = chapters.first(where: { $0.id == resumeID }), chapter.chapterNumber > last.chapterNumber, api.progress(for:chapter.id) == 0 {
+                                Text("Yeni").font(MWTheme.caption).foregroundStyle(MWTheme.mint)
+                            }
                             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)
-                        }.padding(.vertical,8).contentShape(Rectangle())
+                        }.padding(.vertical,10).background(chapter.id == resumeID ? MWTheme.purple.opacity(0.10) : Color.clear).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
                 }

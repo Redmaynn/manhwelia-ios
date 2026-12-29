@@ -28,16 +28,15 @@ struct SpotlightStudio: View {
                     if filtered.isEmpty { Text("Henüz banner oluşturulmadı.").foregroundStyle(MWTheme.muted) }
                     ForEach(filtered) { banner in
                         Button { editing = banner } label: {
-                            HStack(spacing: 10) {
+                            VStack(alignment:.leading,spacing: 10) {
                                 let series = catalog.first { Int($0.id) == banner.seriesId }
-                                RemoteArtwork(url: api.url(banner.image.isEmpty ? series?.bannerUrl ?? series?.coverUrl : banner.image))
-                                    .frame(width: 86, height: 58).clipShape(RoundedRectangle(cornerRadius: 8))
+                                RemoteArtwork(url: api.url(banner.image.isEmpty ? series?.bannerUrl ?? series?.coverUrl : banner.image),focusX:banner.focusX,focusY:banner.focusY,zoom:banner.zoom)
+                                    .aspectRatio(2.1,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius: 8))
                                 VStack(alignment: .leading) {
                                     Text(banner.title.isEmpty ? series?.title ?? "Seri" : banner.title).font(.headline).lineLimit(2)
                                     Text(status(banner)).font(.caption).foregroundStyle(MWTheme.muted)
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right")
+
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -144,7 +143,7 @@ private struct SpotlightEditor:View {
                 Section("Canlı önizleme"){
                     if let selected{
                         SpotlightSlide(banner:banner,item:selected,interactive:false,localImage:imageBytes.flatMap{UIImage(data:$0)},localLogo:logoBytes.flatMap{UIImage(data:$0)})
-                            .frame(maxWidth:wide ? 430:330).frame(height:sourcePreview ? (banner.aspect=="21:9" ? 146:192) : (wide ? 340:300)).clipShape(RoundedRectangle(cornerRadius:12)).frame(maxWidth:.infinity)
+                            .frame(maxWidth:wide ? 430:330).frame(height:sourcePreview ? (banner.aspect=="21:9" ? 146:192) : 372).clipShape(RoundedRectangle(cornerRadius:12)).frame(maxWidth:.infinity)
                     }
                     Toggle("Geniş telefon önizlemesi",isOn:$wide)
                     Toggle("Yatay kaynak önizlemesi",isOn:$sourcePreview)

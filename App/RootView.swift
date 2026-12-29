@@ -1,13 +1,22 @@
 import SwiftUI
+import UIKit
 
 enum MWTheme {
-    static let background = Color(red: 0.085, green: 0.098, blue: 0.15)
-    static let surface = Color(red: 0.14, green: 0.155, blue: 0.225)
-    static let purple = Color(red: 0.78, green: 0.64, blue: 1.0)
+    static let gold = Color(red: 0.96, green: 0.78, blue: 0.42)
+    static let raised = Color(red: 0.125, green: 0.145, blue: 0.212)
+    static let heading = Font.title2.weight(.bold)
+    static let caption = Font.caption.weight(.medium)
+    static let gutter: CGFloat = 16, gap: CGFloat = 12, radius: CGFloat = 8
+    static let coverRatio: CGFloat = 2.0 / 3.0
+    static let motion = Animation.easeOut(duration: 0.2)
+    static let lineGap: CGFloat = 4, iconSize: CGFloat = 18
+    static let background = Color(red: 0.043, green: 0.051, blue: 0.078)
+    static let surface = Color(red: 0.094, green: 0.110, blue: 0.161)
+    static let purple = Color(red: 0.714, green: 0.604, blue: 1.0)
     static let mint = Color(red: 0.38, green: 0.94, blue: 0.82)
     static let accent = LinearGradient(colors: [Color(red: 0.44, green: 0.26, blue: 0.94), Color(red: 0.63, green: 0.28, blue: 0.88)], startPoint: .leading, endPoint: .trailing)
     static let muted = Color(red: 0.72, green: 0.75, blue: 0.84)
-    static let backdrop = LinearGradient(colors: [Color(red: 0.13, green: 0.14, blue: 0.20), background, background], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let backdrop = LinearGradient(colors: [Color(red: 0.067, green: 0.078, blue: 0.118), background, background], startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 struct RootView: View {
@@ -23,6 +32,7 @@ struct RootView: View {
             NavigationStack { AccountView() }
                 .tabItem { Label("Hesap", systemImage: selection == 3 ? "person.crop.circle.fill" : "person.crop.circle") }.tag(3)
         }
+        .onChange(of: selection) { _ in UISelectionFeedbackGenerator().selectionChanged() }
         .tint(MWTheme.purple)
         .toolbarBackground(MWTheme.background, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)

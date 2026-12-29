@@ -1,136 +1,262 @@
 import SwiftUI
 
+private struct ShelfEntry: Identifiable {
+    let card: SeriesCard
+    let recent: ReadingHistoryItem?
+    let favorite: Bool
+    let state: String
+    let newer: Bool
+    let fraction: Double
+    var id: String { card.id }
+}
+
 struct SavedLibraryView: View {
     @EnvironmentObject private var api: ManhweliaAPI
-    @State private var saved: [SeriesCard] = []
-    @State private var history: [ReadingHistoryItem] = []
-    @State private var error: String?
-    @State private var selection = 0
-    @State private var loading = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("mw-library-grid") private var grid = true
+    @State private var history: [ReadingHistoryItem] = []
+    @State private var catalog: [SeriesCard] = []
+    @State private var states: [String:String] = [:]
+    @State private var selection = "Tümü"
     @State private var search = ""
-    @State private var sort = "A–Z"
-    @State private var startedOnly = false
+    @State private var order = "Son okunan"
+    @State private var onlyNew = false
+    @State private var error: String?
+    @State private var loading = true
+    @State private var managing: ShelfEntry?
+    private let categories = ["Tümü","Okuyorum","Favoriler","Daha Sonra","Tamamlananlar","Okuma Geçmişi"]
+    private var timeline: Bool { selection == categories.last }
 
-    private var filteredSaved: [SeriesCard] {
-        let started = Set(history.map(\.seriesId))
-        let matches = saved.filter { (!startedOnly || started.contains($0.id)) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) }
-        if sort == "Son okunan" {
-            let positions = Dictionary(history.enumerated().map { ($0.element.seriesId, $0.offset) }, uniquingKeysWith: min)
-            return matches.sorted { (positions[$0.id] ?? Int.max) < (positions[$1.id] ?? Int.max) }
+    private var entries: [ShelfEntry] {
+        let recents = Dictionary(history.map { ($0.seriesId,$0) }, uniquingKeysWith: { a,_ in a })
+        let cards = Dictionary(catalog.map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
+        var ids = history.map(\.seriesId)
+        ids += catalog.map(\.id).filter { recents[$0] == nil && (api.favoriteIDs.contains($0) || states[$0] != nil) }
+        return ids.compactMap { id in
+            let recent = recents[id]
+            guard let card = cards[id] ?? recent?.libraryCard else { return nil }
+            let newer = recent.map { (api.latestNumber(id) ?? $0.chapterNumber) > $0.chapterNumber } ?? false
+            let fraction = recent.map { api.progressFraction(for: $0.chapterId) } ?? 0
+            return ShelfEntry(card: card, recent: recent, favorite: api.favoriteIDs.contains(id),
+                              state: states[id] ?? (recent == nil ? "Daha Sonra" : "Okuyorum"),
+                              newer: newer, fraction: fraction)
         }
-        return matches.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    private func matches(_ items: [ShelfEntry]) -> [ShelfEntry] {
+        let result = items.filter { row in
+            let included = timeline ? row.recent != nil : selection == "Tümü" || selection == row.state || (selection == "Favoriler" && row.favorite)
+            return included && (!onlyNew || row.newer) && (search.isEmpty || row.card.title.localizedCaseInsensitiveContains(search))
+        }
+        if timeline { return result }
+        switch order {
+        case "A–Z": return result.sorted { $0.card.title.localizedStandardCompare($1.card.title) == .orderedAscending }
+        case "Son eklenen": return result.sorted { api.savedAt($0.id) > api.savedAt($1.id) }
+        default: return result
+        }
     }
 
     var body: some View {
+        let all = entries
+        let rows = matches(all)
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if let notice=api.libraryNotice { Text(notice).font(.caption).foregroundStyle(.orange) }
-                Picker("Kütüphane", selection: $selection) {
-                    Text("Kaydedilenler (\(api.favoriteIDs.count))").tag(0)
-                    Text("Geçmiş (\(history.count))").tag(1)
-                }.pickerStyle(.segmented)
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(MWTheme.muted)
-                    TextField("Kütüphanede ara", text: $search)
-                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") } }
-                }.padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                if selection == 0 {
-                    HStack {
-                        Menu {
-                            Picker("Sırala", selection: $sort) { Text("A–Z").tag("A–Z"); Text("Son okunan").tag("Son okunan") }
-                            Toggle("Okumaya başladıklarım", isOn: $startedOnly)
-                        } label: { Label(sort, systemImage: "slider.horizontal.3").font(.subheadline) }
-                        Spacer()
-                        Button { grid.toggle() } label: { Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44, height: 44) }
-                            .accessibilityLabel(grid ? "Liste görünümü" : "Izgara görünümü")
+            LazyVStack(alignment: .leading, spacing: 16) {
+                header
+                if let notice = api.libraryNotice { Text(notice).font(.caption).foregroundStyle(.orange) }
+                if let error { Button(error + " · Tekrar dene") { Task { await load() } }.font(.footnote) }
+                if selection == "Tümü", search.isEmpty, !onlyNew,
+                   let active = all.first(where: { $0.state == "Okuyorum" && $0.recent != nil && $0.fraction < 1 }) {
+                    resume(active, featured: true)
+                }
+                controls
+                if loading && rows.isEmpty { ArtworkSkeleton().frame(height: 156) }
+                else if rows.isEmpty && error == nil { empty }
+                else if timeline {
+                    let grouped = Dictionary(grouping: rows, by: bucket)
+                    ForEach(0..<5, id: \.self) { index in
+                        if let items = grouped[index] {
+                            Text(["Bugün","Dün","Bu hafta","Daha önce","Tarihsiz kayıtlar"][index]).font(.headline)
+                            ForEach(items) { row in resume(row, featured: false) }
+                        }
                     }
-                    if loading { ArtworkSkeleton().frame(height: 150) }
-                    if let error { Text(error).font(.caption).foregroundStyle(MWTheme.muted); Button("Tekrar dene") { Task { await load() } } }
-                    if saved.isEmpty && !loading && error == nil { emptyLibrary }
-                    else if filteredSaved.isEmpty && !loading { Text("Filtreye uygun seri bulunamadı.").font(.subheadline).foregroundStyle(MWTheme.muted) }
-                    if grid {
-                      LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 14)], spacing: 18) {
-                        ForEach(filteredSaved) { item in
-                            NavigationLink(value: item) {
-                                PosterTile(item: item)
-                            }.buttonStyle(.plain)
-                        }
-                      }
-                    } else {
-                        LazyVStack(spacing: 10) {
-                            ForEach(filteredSaved) { item in
-                                NavigationLink(value: item) {
-                                    HStack(spacing: 12) {
-                                        CoverView(path: item.coverUrl, width: 58)
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Text(item.title).font(.subheadline.bold()).lineLimit(2)
-                                            if let last = history.first(where: { $0.seriesId == item.id }) {
-                                                Text("Son okunan: \(last.chapterNumber.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
-                                                ProgressView(value: api.progressFraction(for: last.chapterId)).tint(MWTheme.mint)
-                                            } else if let status = item.status { Text(status).font(.caption).foregroundStyle(MWTheme.muted) }
-                                        }
-                                        Spacer(minLength: 0)
-                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(MWTheme.muted)
-                                    }.padding(8).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-                                }.buttonStyle(.plain)
-                            }
-                        }
+                } else if grid {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 170 : 112), spacing: 12, alignment: .top)], spacing: 20) {
+                        ForEach(rows) { row in cell(row, list: false) }
                     }
                 } else {
-                    let matches = history.filter { search.isEmpty || $0.seriesTitle.localizedCaseInsensitiveContains(search) }
-                    if history.isEmpty { emptyLibrary }
-                    else if matches.isEmpty { Text("Aramana uygun kayıt yok.").font(.subheadline).foregroundStyle(MWTheme.muted) }
-                    ForEach(matches) { item in
-                        let series = SeriesCard(id: item.seriesId, slug: item.seriesSlug, title: item.seriesTitle, description: nil, type: nil, status: nil, coverUrl: item.coverUrl, bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
-                        let chapter = Chapter(id: item.chapterId, seriesId: item.seriesId, chapterNumber: item.chapterNumber, title: item.chapterTitle, slug: item.chapterSlug, pageCount: 0, publishState: "published")
-                        NavigationLink { ReaderView(series: series, chapter: chapter) } label: {
-                            HStack(spacing: 13) {
-                                CoverView(path: item.coverUrl, width: 66)
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(item.seriesTitle).font(.subheadline.bold()).lineLimit(2)
-                                    Text("Bölüm \(item.chapterNumber.formatted())").font(.caption).foregroundStyle(MWTheme.muted)
-                                    ProgressView(value: api.progressFraction(for: item.chapterId)).tint(MWTheme.purple)
-                                    Text("Sayfa \(max(1, api.progress(for: item.chapterId))) · %\(Int(api.progressFraction(for: item.chapterId) * 100))").font(.caption2).foregroundStyle(MWTheme.muted)
-                                }
-                                Image(systemName: "play.circle.fill").font(.title).foregroundStyle(MWTheme.purple)
-                            }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                        }.buttonStyle(.plain)
-                    }
+                    ForEach(rows) { row in cell(row, list: true); Divider() }
                 }
-            }.padding(18)
+            }.padding(MWTheme.gutter)
         }
+        .scrollDismissesKeyboard(.immediately)
         .background(MWTheme.backdrop.ignoresSafeArea())
-        .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .navigationTitle("Kütüphane").navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(MWTheme.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .task(id: api.favoriteIDs) { await load() }
-        .onChange(of:api.user?.id){_ in saved=[];history=[];Task{await load()}}
-        .onChange(of:api.libraryRevision){_ in history=api.localHistory()}
+        .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
+        .task(id: api.user?.id) { await load() }
         .onAppear { history = api.localHistory() }
-        .refreshable { await api.syncLibrary();await load() }
+        .onChange(of: api.libraryRevision) { _ in history = api.localHistory() }
+        .refreshable { api.refreshCatalog(); await api.syncLibrary(); await load() }
+        .sheet(item: $managing) { row in
+            VStack(alignment: .leading, spacing: 20) {
+                Text(row.card.title).font(.headline).lineLimit(2)
+                actions(row)
+                Text("Okuma durumu bu cihazda saklanır.").font(.caption).foregroundStyle(MWTheme.muted)
+            }.padding(24).presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
+        }
     }
 
-    private var emptyLibrary: some View {
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Kütüphanem").font(.largeTitle.bold()).tracking(-1)
+            Text("\(api.favoriteIDs.count) favori   ·   \(history.count) seri okudun")
+                .font(.subheadline).foregroundStyle(MWTheme.muted)
+            HStack {
+                Image(systemName: "magnifyingglass")
+                TextField("Kütüphanede ara", text: $search)
+                if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Temizle") }
+            }.padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 20) {
+                    ForEach(categories,id: \.self) { name in
+                        Button { selection = name } label: {
+                            Text(name).font(.subheadline.bold()).foregroundStyle(name == selection ? .white : MWTheme.muted)
+                                .frame(minHeight: 44).overlay(alignment: .bottom) {
+                                    if name == selection { Capsule().fill(MWTheme.purple).frame(height: 3) }
+                                }
+                        }
+                    }
+                }
+            }
+            HStack {
+                if !timeline {
+                    Menu {
+                        Picker("Sırala", selection: $order) {
+                            ForEach(["Son okunan","Son eklenen","A–Z"],id: \.self) { Text($0) }
+                        }
+                    } label: { Label(order, systemImage: "arrow.up.arrow.down") }
+                }
+                Spacer()
+                Button { onlyNew.toggle() } label: {
+                    Label("Yeni bölüm", systemImage: onlyNew ? "checkmark.circle.fill" : "circle")
+                }.foregroundStyle(onlyNew ? MWTheme.mint : MWTheme.muted)
+                if !timeline {
+                    Button { withAnimation(reduced ? nil : MWTheme.motion) { grid.toggle() } } label: {
+                        Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44,height: 44)
+                    }.accessibilityLabel(grid ? "Liste görünümü" : "Izgara görünümü")
+                }
+            }.font(.caption.bold()).frame(minHeight: 44)
+        }
+    }
+
+    private func cell(_ row: ShelfEntry, list: Bool) -> some View {
+        let layout = list ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        return NavigationLink(value: row.card) {
+            layout {
+                CoverView(path: row.card.coverUrl, width: list ? 60 : nil)
+                    .overlay(alignment: .topTrailing) {
+                        if row.favorite { Image(systemName: "bookmark.fill").font(.caption).padding(6).background(.black.opacity(0.72), in: Circle()).padding(4) }
+                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(row.card.title).font(.subheadline.bold()).lineLimit(2,reservesSpace: !list)
+                    if let h = row.recent {
+                        Text("Bölüm \(h.chapterNumber.formatted()) · %\(Int(row.fraction*100))").font(.caption2).foregroundStyle(MWTheme.muted)
+                        ProgressView(value: row.fraction).tint(MWTheme.purple)
+                    } else { Text(row.state).font(.caption).foregroundStyle(MWTheme.muted) }
+                    if row.newer { Text("Yeni bölüm").font(.caption2.bold()).foregroundStyle(MWTheme.mint) }
+                }.frame(maxWidth: .infinity,alignment: .leading)
+            }.multilineTextAlignment(.leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).contextMenu {
+            Button("Kitaplığı düzenle") { managing = row }
+            actions(row)
+        }
+    }
+
+    @ViewBuilder private func actions(_ row: ShelfEntry) -> some View {
+        ForEach(["Okuyorum","Daha Sonra","Tamamlananlar"],id: \.self) { status in
+            Button {
+                states[row.id] = status
+                UserDefaults.standard.set(states,forKey: api.storageKey("shelves"))
+                managing = nil
+            } label: { Label(status, systemImage: row.state == status ? "checkmark.circle.fill" : "circle") }
+        }
+        if states[row.id] != nil {
+            Button("Durumu sıfırla") {
+                states.removeValue(forKey: row.id)
+                UserDefaults.standard.set(states,forKey: api.storageKey("shelves"))
+                managing = nil
+            }
+        }
+        Button(row.favorite ? "Favorilerden çıkar" : "Favorilere ekle") { api.toggleLocalFavorite(row.id); managing = nil }
+            .disabled(api.pendingFavoriteIDs.contains(row.id))
+    }
+
+    @ViewBuilder private func resume(_ row: ShelfEntry, featured: Bool) -> some View {
+        if let h = row.recent {
+            NavigationLink { ReaderView(series: row.card, chapter: h.libraryChapter) } label: {
+                HStack(spacing: 12) {
+                    CoverView(path: row.card.coverUrl, width: featured ? 84 : 52)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if featured { Text("DEVAM ET").font(.caption2.bold()).tracking(1.5).foregroundStyle(MWTheme.purple) }
+                        Text(row.card.title).font(.headline).lineLimit(2)
+                        Text("Bölüm \(h.chapterNumber.formatted()) · Sayfa \(max(1,api.progress(for:h.chapterId)))")
+                            .font(.caption).foregroundStyle(MWTheme.muted)
+                        ProgressView(value: row.fraction).tint(MWTheme.mint)
+                    }
+                    Image(systemName: "play.circle.fill").font(.title2)
+                }.multilineTextAlignment(.leading).padding(featured ? 12 : 0)
+                    .background(featured ? MWTheme.raised : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(.plain).contextMenu { actions(row) }
+        }
+    }
+
+    private var empty: some View {
         VStack(spacing: 12) {
-            Image(systemName: selection == 0 ? "books.vertical.fill" : "clock.arrow.circlepath")
-                .font(.system(size: 35, weight: .light)).foregroundStyle(MWTheme.purple)
-                .frame(width: 76, height: 76).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 18))
-            Text(selection == 0 ? "İlk serini kaydet" : "Okuma geçmişin boş").font(.headline)
-            NavigationLink { CatalogView() } label: {
-                Label("Serileri keşfet", systemImage: "safari").font(.subheadline.bold()).padding(12)
-                    .background(MWTheme.accent, in: RoundedRectangle(cornerRadius: 10))
-            }.buttonStyle(.plain)
-        }.frame(maxWidth: .infinity).padding(20)
+            HStack(alignment: .bottom,spacing: 4) {
+                ForEach(0..<5,id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 3).fill([MWTheme.purple,MWTheme.mint,MWTheme.gold,Color.indigo,MWTheme.purple][i])
+                        .frame(width: 14,height: [54,68,48,58,66][i])
+                        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.7)).frame(height: 3).padding(.top,8) }
+                        .rotationEffect(.degrees(i == 4 ? 18 : 0), anchor: .bottom)
+                }
+            }.padding(.horizontal,32).padding(.bottom,3).overlay(alignment:.bottom) { Capsule().fill(MWTheme.muted).frame(height: 3) }
+            Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Kütüphanen seni bekliyor" : "Bu seçimde seri yok").font(.headline)
+            Text("Bir seriyi kaydet veya okumaya başla.").font(.subheadline).foregroundStyle(MWTheme.muted)
+            NavigationLink { CatalogView() } label: { Label("Serileri keşfet", systemImage: "safari").padding(12).background(MWTheme.accent,in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
+        }.frame(maxWidth: .infinity).padding(.vertical,24)
+    }
+
+    private func bucket(_ row: ShelfEntry) -> Int {
+        let seconds = UserDefaults.standard.double(forKey: api.storageKey("read-at-"+row.id))
+        guard seconds > 0 else { return 4 }
+        let date = Date(timeIntervalSince1970: seconds), calendar = Calendar.current
+        if calendar.isDateInToday(date) { return 0 }
+        if calendar.isDateInYesterday(date) { return 1 }
+        return calendar.isDate(date,equalTo: Date(),toGranularity: .weekOfYear) ? 2 : 3
     }
 
     private func load() async {
+        managing = nil
         history = api.localHistory()
+        states = UserDefaults.standard.dictionary(forKey: api.storageKey("shelves")) as? [String:String] ?? [:]
         loading = true
         error = nil
-        do { saved = try await api.savedSeries() }
+        do { let items = try await api.discover(); if !Task.isCancelled { catalog = items } }
         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-        loading = false
+        if !Task.isCancelled { loading = false }
+    }
+}
+
+extension ReadingHistoryItem {
+    var libraryCard: SeriesCard {
+        SeriesCard(id: seriesId, slug: seriesSlug, title: seriesTitle, description: nil, type: nil, status: nil, coverUrl: coverUrl, bannerUrl: nil, ratingAvg: nil, ratingCount: nil, totalChapters: nil, genres: nil)
+    }
+    var libraryChapter: Chapter {
+        Chapter(id: chapterId, seriesId: seriesId, chapterNumber: chapterNumber, title: chapterTitle, slug: chapterSlug, pageCount: 0, publishState: "published")
     }
 }

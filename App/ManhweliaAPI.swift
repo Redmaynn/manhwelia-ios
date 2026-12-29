@@ -311,6 +311,7 @@ final class ManhweliaAPI: ObservableObject {
         let recent = ReadingHistoryItem(id: String(info.id), seriesId: series.id, seriesSlug: series.slug, seriesTitle: series.title, coverUrl: series.coverUrl, chapterId: chapter.id, chapterNumber: chapter.chapterNumber, chapterSlug: chapter.slug, chapterTitle: chapter.title)
         var history = localHistory().filter { $0.seriesId != series.id }
         history.insert(recent, at: 0)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: storageKey("read-at-"+series.id))
         writeHistory(history);libraryRevision += 1
         return ReaderPayload(series: series, chapter: chapter, images: images, savedProgress: local > 0 ? SavedProgress(lastPage: local, scrollPercent: nil, isCompleted: nil) : nil, prevChapter: result.previous?.reference, nextChapter: result.next?.reference, allChapters: result.chapters.map(\.reference))
     }
@@ -348,10 +349,24 @@ final class ManhweliaAPI: ObservableObject {
         }catch{if user?.id==account{libraryNotice="Kütüphane eşitlenemedi. \(error.localizedDescription)"}}
     }
 
+    func savedAt(_ id: String) -> Double {
+        UserDefaults.standard.double(forKey: storageKey("saved-at-"+id))
+    }
+
+    private func updateFavorite(_ id: String, add: Bool) {
+        if add {
+            favoriteIDs.insert(id)
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: storageKey("saved-at-"+id))
+        } else {
+            favoriteIDs.remove(id)
+            UserDefaults.standard.removeObject(forKey: storageKey("saved-at-"+id))
+        }
+    }
+
     func toggleLocalFavorite(_ id:String){
         let next = !favoriteIDs.contains(id)
         guard let account=user?.id else{
-            if next{favoriteIDs.insert(id)}else{favoriteIDs.remove(id)}
+            updateFavorite(id, add: next)
             UserDefaults.standard.set(Array(favoriteIDs),forKey:storageKey("favorites"));return
         }
         guard let series=Int(id),!pendingFavoriteIDs.contains(id) else{return}
@@ -361,7 +376,7 @@ final class ManhweliaAPI: ObservableObject {
             do{
                 let _:EmptyResponse=try await request("/api/mobile/library",method:"PATCH",body:["seriesId":series,"saved":next])
                 guard user?.id==account else{return}
-                if next{favoriteIDs.insert(id)}else{favoriteIDs.remove(id)}
+                updateFavorite(id, add: next)
                 UserDefaults.standard.set(Array(favoriteIDs),forKey:storageKey("favorites"));libraryNotice=nil
             }catch{if user?.id==account{libraryNotice=error.localizedDescription}}
         }

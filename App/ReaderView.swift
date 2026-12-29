@@ -18,6 +18,8 @@ struct ReaderView: View {
     @State private var error: String?
     @State private var activeSlug = ""
     @State private var currentPage = 1
+    @AppStorage("mw-reader-immersive") private var immersive = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var showControls = true
     @State private var showComments = false
     @State private var showSettings = false
@@ -67,22 +69,23 @@ struct ReaderView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showControls, let reader = data {
                 VStack(spacing: 0) {
+                    Divider()
                     readingStrip(reader)
-                    HStack {
+                    HStack(spacing: 4) {
                         Button { if layout=="vertical"{autoScroll.toggle()} } label: {Image(systemName:autoScroll ? "pause.circle.fill":"play.circle").frame(width:44,height:44)}.disabled(layout != "vertical").accessibilityLabel("Otomatik kaydırma")
                         Button { openChapter(reader.prevChapter) } label: {
                             Image(systemName: "backward.end.fill").frame(width: 44,height: 44)
                         }.disabled(reader.prevChapter == nil).accessibilityLabel("Önceki bölüm")
                         Spacer()
                         Button { chapterFilter = ""; showChapters = true } label: {
-                            Label("Bölümler",systemImage: "list.bullet").font(.subheadline.bold())
+                            Image(systemName:"list.bullet").frame(width:44,height:44).accessibilityLabel("Bölümler")
                         }
                         Spacer()
                         Text("\(currentPage) / \(images.count)").font(.caption.monospacedDigit().bold())
                         Button { openChapter(reader.nextChapter) } label: {
                             Image(systemName: "forward.end.fill").frame(width: 44,height: 44)
                         }.disabled(reader.nextChapter == nil).accessibilityLabel("Sonraki bölüm")
-                    }.padding(.horizontal,12)
+                    }.padding(.horizontal,8)
                 }.background(MWTheme.background)
             }
         }
@@ -109,13 +112,15 @@ struct ReaderView: View {
             }.presentationDetents([.medium,.large])
         }
         .statusBarHidden(!showControls)
+        .onAppear { showControls = !immersive }
+        .animation(reduced ? nil : MWTheme.motion,value:showControls)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .navigationTitle(data.map { "\($0.series.title) · Bölüm \($0.chapter.chapterNumber.formatted())" } ?? chapter.label)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { showComments = true } label: { Image(systemName: "text.bubble") }.accessibilityLabel("Yorumlar")
-                Button { showChapters=true } label:{Image(systemName:"list.bullet")}.accessibilityLabel("Bölümler")
+
                 Button { showSettings = true } label: { Image(systemName: "textformat.size") }.accessibilityLabel("Okuyucu ayarları")
             }
         }
@@ -307,14 +312,16 @@ struct ReaderView: View {
     }
 
     private func chapterEnd(_ reader:ReaderPayload)->some View{
-        VStack(spacing:10){
+        VStack(spacing:12){
+            Image(systemName: complete ? "checkmark.seal.fill" : "book.closed.fill").font(.title2).foregroundStyle(MWTheme.mint)
+            Text(reader.series.title).font(MWTheme.caption).foregroundStyle(MWTheme.muted).lineLimit(2)
             Text(complete ? "Bölüm tamamlandı":"Bölüm sonu").font(.headline)
             if let completionMessage{Text(completionMessage).font(.caption).foregroundStyle(.orange)}
             if !complete{Button(completing ? "Kaydediliyor…":"Okumayı tamamla"){Task{await finish(reader,advance:false)}}.buttonStyle(.borderedProminent).disabled(completing || !loadedPages.contains(images.count))}
             HStack{Button("Önceki bölüm"){openChapter(reader.prevChapter)}.disabled(reader.prevChapter==nil);Spacer();SaveButton(item:series);Spacer();Button("Sonraki bölüm"){openChapter(reader.nextChapter)}.disabled(reader.nextChapter==nil)}.font(.subheadline.bold())
             if reader.nextChapter==nil{Text("Yayımlanmış başka bölüm yok.").font(.caption).foregroundStyle(MWTheme.muted)}
             Button("Seriye dön"){dismiss()}.font(.caption.bold())
-        }.padding(16).frame(maxWidth:.infinity).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:12)).padding(12)
+        }.padding(20).frame(maxWidth:.infinity).background(MWTheme.background)
     }
     private func finish(_ reader:ReaderPayload,advance:Bool) async{
         guard !completing,!complete,loadedPages.contains(images.count) else{return}
@@ -378,6 +385,7 @@ private struct ReaderImage: View {
 }
 
 struct ReaderSettingsView: View {
+    @AppStorage("mw-reader-immersive") private var immersive = false
     @Environment(\.dismiss) private var dismiss
     let api: ManhweliaAPI
     @Binding var layout: String
@@ -394,25 +402,32 @@ struct ReaderSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
                 Picker("Okuma biçimi", selection: $layout) {
                     Text("Dikey kaydırma").tag("vertical")
                     Text("Tek sayfa").tag("single")
                     Text("Çift sayfa").tag("double")
                 }
                 if layout != "vertical" { Picker("Sayfa yönü", selection: $direction) { Text("Sağdan sola").tag("rtl"); Text("Soldan sağa").tag("ltr") } }
+                } header: { Label("Sayfa düzeni",systemImage:"rectangle.split.2x1") }
+                Section {
                 if layout == "vertical" {
                     Toggle("Otomatik kaydırma", isOn: $autoScroll)
                     if autoScroll { VStack(alignment: .leading) { Text("Hız \(Int(speed))"); Slider(value: $speed, in: 1...7, step: 1) } }
                     VStack(alignment: .leading) { Text("Sayfa aralığı \(Int(gap))"); Slider(value: $gap, in: 0...20, step: 2) }
                 }
+                Toggle("Bölüm sonunda otomatik geç",isOn:$autoNext)
+                } header: { Label("Hareket",systemImage:"arrow.up.and.down") }
+                Section {
+                Toggle("Tam ekran başlat",isOn:$immersive)
                 VStack(alignment: .leading) {
                     Label("Karartma %\(Int(dim * 100))", systemImage: "moon.stars")
                     Slider(value: $dim, in: 0...0.65, step: 0.05).tint(MWTheme.purple)
                 }
                 Toggle("Ekranı açık tut",isOn:$keepAwake)
-                Toggle("Bölüm sonunda otomatik geç",isOn:$autoNext)
                 if layout=="vertical"{VStack(alignment:.leading){Text("Yakınlaştırma \(Int(zoom*100))%");Slider(value:$zoom,in:1...2,step:0.1)}}
-                Picker("Arka plan", selection: $background) { Text("Koyu mor").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
+                Picker("Arka plan", selection: $background) { Text("Gece").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
+                } header: { Label("Ekran",systemImage:"sun.max") } footer: { Text("Kontrolleri açmak için sayfaya bir kez dokun.") }
             }
             .scrollContentBackground(.hidden).background(MWTheme.background)
             .navigationTitle("Okuyucu ayarları")

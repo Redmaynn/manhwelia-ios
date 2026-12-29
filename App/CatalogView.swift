@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct CatalogView: View {
+    @State private var filters = false
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var items: [SeriesCard] = []
     @State private var genre = ""
@@ -92,20 +93,10 @@ struct CatalogView: View {
                 HStack {
                     Text("\(matches.count) seri").font(.subheadline.bold()).foregroundStyle(MWTheme.muted)
                     Spacer()
-                    Menu {
-                        Picker("Sıralama",selection: $order) {
-                            ForEach(["Güncel","Yeni","A–Z","Puan"],id: \.self) { Text($0) }
-                        }
-                        Picker("Yayın durumu",selection: $status) {
-                            Text("Tüm durumlar").tag("")
-                            ForEach(Set(items.compactMap(\.status)).sorted(),id: \.self) { Text($0) }
-                        }
-                        Picker("Seri tipi", selection: $type) {
-                            Text("Tüm tipler").tag("")
-                            ForEach(Set(items.compactMap(\.type)).filter { !$0.isEmpty }.sorted(), id: \.self) { Text($0) }
-                        }
-                    } label: {
-                        Label(status.isEmpty ? order : status, systemImage: "slider.horizontal.3").font(.footnote.bold())
+                    Button { filters = true } label: {
+                        let count = [genre,status,type].filter { !$0.isEmpty }.count
+                        Label(count == 0 ? order : "Filtreler (\(count))",systemImage:"slider.horizontal.3")
+                            .font(.subheadline.bold()).frame(minHeight:44)
                     }
                     Button { compact.toggle() } label: {
                         Image(systemName: compact ? "square.grid.2x2" : "square.grid.3x3").frame(width: 40,height: 40)
@@ -140,6 +131,29 @@ struct CatalogView: View {
             }.padding(16)
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $filters) {
+            NavigationStack {
+                Form {
+                    Section("Gösterim") {
+                        Picker("Sıralama",selection: $order) {
+                            ForEach(["Güncel","Yeni","A–Z","Puan"],id: \.self) { Text($0) }
+                        }
+                        Picker("Yayın durumu",selection: $status) {
+                            Text("Tüm durumlar").tag("")
+                            ForEach(Set(items.compactMap(\.status)).sorted(),id: \.self) { Text($0) }
+                        }
+                        Picker("Seri tipi", selection: $type) {
+                            Text("Tüm tipler").tag("")
+                            ForEach(Set(items.compactMap(\.type)).filter { !$0.isEmpty }.sorted(), id: \.self) { Text($0) }
+                        }
+
+                    }
+                    Button("Tümünü sıfırla") { genre = ""; type = ""; status = ""; order = "Güncel" }
+                }.scrollContentBackground(.hidden).background(MWTheme.background)
+                .navigationTitle("Filtreler").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("\(matches.count) seri göster") { filters = false } }
+            }.presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
+        }
         .task(id: query) {
             if !query.isEmpty { try? await Task.sleep(nanoseconds: 220_000_000) }
             guard !Task.isCancelled else { return }
