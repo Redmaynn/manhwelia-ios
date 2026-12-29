@@ -16,6 +16,7 @@ struct AccountView: View {
     @AppStorage("mw_reading_dim") private var readerDim = 0.0
 
     var body: some View {
+        ScrollViewReader { scroll in
         ScrollView {
             VStack(spacing: 22) {
 
@@ -42,7 +43,7 @@ struct AccountView: View {
                     NavigationLink { ProfileEditView() } label: { Label("Profil bilgilerini düzenle", systemImage: "person.crop.circle.badge.checkmark").frame(maxWidth: .infinity, alignment: .leading) }
                         .buttonStyle(.bordered).tint(MWTheme.purple)
                 } else {
-                    AuthenticationView(onGuest: onGuest, success: $success)
+                    AuthenticationView(onGuest: onGuest, success: $success, scroll: scroll)
                 }
                 if api.canManageSpotlight {
                     NavigationLink { StudioDashboard() } label: {
@@ -88,6 +89,7 @@ struct AccountView: View {
             }.padding(20)
         }
         .scrollDismissesKeyboard(.interactively)
+        }
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Hesap").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(MWTheme.background, for: .navigationBar)

@@ -4,6 +4,7 @@ import UIKit
 struct AuthenticationView: View {
     let onGuest: () -> Void
     @Binding var success: String?
+    let scroll: ScrollViewProxy
     @EnvironmentObject private var api: ManhweliaAPI
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     private enum Field { case username, identifier, password, repeatPassword, code }
@@ -27,7 +28,7 @@ struct AuthenticationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            masthead
+            masthead.id("auth-hero")
             Text(registering ? "Aramıza katıl" : "Kaldığın yerden devam et")
                 .font(MWType.screen).fixedSize(horizontal:false,vertical:true)
             Text(registering ? "Favorilerini tek bir yerde topla." : "Favorilerine ve okuma geçmişine ulaş.")
@@ -44,7 +45,7 @@ struct AuthenticationView: View {
                     if !busy { Image(systemName:"arrow.right").accessibilityHidden(true) }
                 }.font(MWType.button).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:48)
                     .background(MWTheme.accent, in:RoundedRectangle(cornerRadius:11))
-            }.buttonStyle(AuthPress()).disabled(busy || !ready).opacity(ready || busy ? 1 : 0.72)
+            }.id("auth-submit").buttonStyle(AuthPress()).disabled(busy || !ready).opacity(ready || busy ? 1 : 0.72)
             HStack(spacing:6) {
                 Text(registering ? "Zaten üye misin?" : "Hesabın yok mu?").foregroundStyle(MWTheme.muted)
                 Button(registering ? "Giriş yap" : "Hesap oluştur", action: toggleMode)
@@ -57,7 +58,22 @@ struct AuthenticationView: View {
             }
             Divider()
         }
-        .onAppear { covers = api.cachedCovers }
+        .task {
+            // Only reuse public covers that the home tab has already fetched.
+            for _ in 0..<5 {
+                covers = api.cachedCovers
+                if covers.count >= 3 { break }
+                do { try await Task.sleep(nanoseconds:400_000_000) } catch { return }
+            }
+        }
+        .task(id:focus) {
+            guard !registering, focus == .password || focus == .code else { return }
+            do { try await Task.sleep(nanoseconds:350_000_000) } catch { return }
+            scroll.scrollTo("auth-submit", anchor:.bottom)
+        }
+        .onChange(of:message) { value in
+            if let value { UIAccessibility.post(notification:.announcement,argument:value) }
+        }
         .onChange(of:username) { _ in message = nil }
         .onChange(of:identifier) { _ in message = nil }
         .onChange(of:password) { _ in message = nil }
@@ -83,7 +99,7 @@ struct AuthenticationView: View {
                 LinearGradient(colors:[.black.opacity(0.12),.black.opacity(0.24),MWTheme.background],startPoint:.top,endPoint:.bottom)
                 Brand().padding(.leading,20).padding(.bottom,12)
             }
-        }.frame(height:focus == nil ? 178 : 94).padding(.horizontal,-20).padding(.top,-20)
+        }.frame(height:focus == nil ? 178 : 76).padding(.horizontal,-20).padding(.top,-20)
     }
 
     private func row<Content:View>(_ id: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {
@@ -122,7 +138,7 @@ struct AuthenticationView: View {
             if !validUser { hint("3–24 karakter · A–Z, a–z, 0–9 veya _", !username.isEmpty) }
         }
         row(.identifier,registering ? "envelope" : "at") {
-            TextField(registering ? "E-posta" : "E-posta veya kullanıcı adı",text:$identifier)
+            TextField(registering ? "E-posta" : "E-posta veya kullanıcı adı",text:$identifier,prompt:Text(registering ? "E-posta" : "E-posta veya kullanıcı adı").foregroundColor(MWTheme.muted))
                 .focused($focus,equals:.identifier).keyboardType(registering ? .emailAddress : .default)
                 .textContentType(registering ? .emailAddress : .username).submitLabel(.next).onSubmit { focus = .password }
         }
@@ -186,7 +202,7 @@ struct AuthenticationView: View {
         visible = false; confirmVisible = false; accepted = false; message = nil
         if !validEmail { identifier = "" }
         token = nil; challenge += 1
-        withAnimation(reducedMotion ? nil : MWTheme.motion) { registering.toggle() }
+        withAnimation(reducedMotion ? nil : MWTheme.motion) { registering.toggle(); scroll.scrollTo("auth-hero",anchor:.top) }
     }
     private func submit() {
         guard ready, !busy else { return }

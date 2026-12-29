@@ -134,7 +134,9 @@ final class NavigationSmokeTests: XCTestCase {
         password.tap()
         password.typeText("invalid-ci-password")
         let login=app.buttons["Giriş yap"]
-        for _ in 0..<4 where !login.isHittable { app.swipeUp() }
+        let visible = XCTNSPredicateExpectation(predicate:NSPredicate { element, _ in (element as? XCUIElement)?.isHittable == true },object:login)
+        wait(for:[visible],timeout:5)
+        capture(app,name:"Password keyboard")
         XCTAssertTrue(login.isHittable)
         login.tap()
         XCTAssertTrue(app.staticTexts["Kullanıcı adı veya şifre hatalı."].waitForExistence(timeout:35))
@@ -148,6 +150,7 @@ final class NavigationSmokeTests: XCTestCase {
         capture(app,name:"Registration")
         let repeatField = app.secureTextFields["Şifreyi tekrar gir"]
         XCTAssertTrue(repeatField.exists)
+        for _ in 0..<3 where !repeatField.isHittable { app.swipeUp() }
         repeatField.tap()
         repeatField.typeText("test")
         XCTAssertTrue(app.staticTexts["Şifreler eşleşmiyor."].waitForExistence(timeout:5))
