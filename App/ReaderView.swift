@@ -15,6 +15,7 @@ struct ReaderView: View {
     @AppStorage("mw_reader_gap") private var pageGap = 0.0
     @State private var data: ReaderPayload?
     @State private var loading = true
+    @State private var downloadLimited = false
     @State private var error: String?
     @State private var activeSlug = ""
     @State private var currentPage = 1
@@ -51,6 +52,14 @@ struct ReaderView: View {
             readerBackground.ignoresSafeArea()
             if loading {
                 ProgressView("Bölüm yükleniyor…").tint(MWTheme.purple)
+            } else if downloadLimited {
+                VStack(spacing: 16) {
+                    Image(systemName:"hourglass").font(.title).foregroundStyle(MWTheme.gold)
+                    Text("Görsel indirme sınırına ulaşıldı").font(.headline)
+                    Text("Bölüm geçici olarak yüklenemiyor. Daha sonra tekrar dene.").font(.subheadline).foregroundStyle(MWTheme.muted)
+                    Button("Yeniden dene") { restoring = layout == "vertical"; downloadLimited = false }.buttonStyle(.bordered)
+                    Button("Geri dön") { dismiss() }
+                }.multilineTextAlignment(.center).padding(24).frame(maxWidth:.infinity,maxHeight:.infinity).background(MWTheme.background)
             } else if let data {
                 if layout == "vertical" { verticalReader(data) }
                 else { pagedReader(data) }
@@ -70,9 +79,9 @@ struct ReaderView: View {
             if showControls, let reader = data {
                 VStack(spacing: 0) {
                     Divider()
-                    readingStrip(reader)
+                    readingStrip(reader).disabled(downloadLimited)
                     HStack(spacing: 4) {
-                        Button { if layout=="vertical"{autoScroll.toggle()} } label: {Image(systemName:autoScroll ? "pause.circle.fill":"play.circle").frame(width:44,height:44)}.disabled(layout != "vertical").accessibilityLabel("Otomatik kaydırma")
+                        Button { if layout=="vertical"{autoScroll.toggle()} } label: {Image(systemName:autoScroll ? "pause.circle.fill":"play.circle").frame(width:44,height:44)}.disabled(downloadLimited || layout != "vertical").accessibilityLabel("Otomatik kaydırma")
                         Button { openChapter(reader.prevChapter) } label: {
                             Image(systemName: "backward.end.fill").frame(width: 44,height: 44)
                         }.disabled(reader.prevChapter == nil).accessibilityLabel("Önceki bölüm")
@@ -189,7 +198,7 @@ struct ReaderView: View {
             ScrollView {
                 LazyVStack(spacing: CGFloat(pageGap)) {
                     ForEach(images) { page in
-                        ReaderImage(url: api.url(page.url), page: page.pageOrder, active: abs(page.pageOrder - currentPage) <= 2,zoom:zoom) {loadedPages.insert(page.pageOrder)}
+                        ReaderImage(url: api.url(page.url), page: page.pageOrder, active: abs(page.pageOrder - currentPage) <= 2,zoom:zoom, onLimit:{ if data?.chapter.id == reader.chapter.id && loadedPages.isEmpty { downloadLimited = true } }) {loadedPages.insert(page.pageOrder)}
                             .id(page.id)
                             .background(GeometryReader { box in
                                 Color.clear.preference(key: PageFrames.self, value: [page.pageOrder: box.frame(in: .named("reading"))])
@@ -236,7 +245,7 @@ struct ReaderView: View {
                 let ordered = direction == "rtl" ? Array(visible.reversed()) : visible
                 HStack(spacing: 0) {
                     ForEach(ordered) { page in
-                        ReaderImage(url: api.url(page.url), page: page.pageOrder) {loadedPages.insert(page.pageOrder)}
+                        ReaderImage(url: api.url(page.url), page: page.pageOrder, onLimit:{ if data?.chapter.id == reader.chapter.id && loadedPages.isEmpty { downloadLimited = true } }) {loadedPages.insert(page.pageOrder)}
                             .frame(width: geo.size.width / CGFloat(max(1, visible.count)), height: geo.size.height)
                     }
                 }
@@ -287,7 +296,7 @@ struct ReaderView: View {
     }
 
     private func load(slug: String) async {
-        loading = true; error = nil
+        loading = true; downloadLimited = false; error = nil
         do {
             if let saved = api.user?.readerSettings, !appliedAccountSettings {
                 appliedAccountSettings = true
@@ -350,6 +359,7 @@ private struct ReaderImage: View {
     let page: Int
     var active = true
     var zoom=1.0
+    var onLimit: () -> Void
     var onReady:()->Void = {}
     @State private var image: UIImage?
     @State private var aspect: CGFloat?
@@ -399,7 +409,7 @@ private struct ReaderImage: View {
                     image = result;onReady()
                 }
             } catch ArtworkFailure.downloadLimit {
-                if !Task.isCancelled { limited = true; failed = true }
+                if !Task.isCancelled { limited = true; failed = true; onLimit() }
             } catch { if !Task.isCancelled { failed = true } }
         }
         .onDisappear { image = nil }
