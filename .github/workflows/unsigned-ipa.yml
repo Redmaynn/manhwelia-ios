@@ -64,6 +64,7 @@ jobs:
           echo "Testing $PHONE_SMALL_NAME"
           xcodebuild -project Manhwelia.xcodeproj -scheme Manhwelia -configuration Debug -destination "id=$PHONE_SMALL" -derivedDataPath test-build -resultBundlePath Small.xcresult -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
       - name: Test second iPhone
+        if: ${{ !cancelled() && env.PHONE_LARGE != '' }}
         run: |
           echo "Testing $PHONE_LARGE_NAME"
           xcodebuild -project Manhwelia.xcodeproj -scheme Manhwelia -configuration Debug -destination "id=$PHONE_LARGE" -derivedDataPath test-build -resultBundlePath Large.xcresult -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test-without-building

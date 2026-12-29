@@ -64,8 +64,28 @@ final class NavigationSmokeTests: XCTestCase {
         capture(app, name: "Series detail")
         read.tap()
         let page = app.images.matching(NSPredicate(format: "identifier BEGINSWITH %@", "reader-page-")).firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 40), "Live reader must render a real page")
+        let loaded = page.waitForExistence(timeout: 40)
         capture(app, name: "Reader")
+        XCTAssertTrue(loaded, "Live reader must render a real page")
+    }
+
+    func testLibraryAfterChapterOpen() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout:15))
+        tabs.buttons["Keşfet"].tap()
+        let field = app.textFields["Seri veya tür ara"]
+        XCTAssertTrue(field.waitForExistence(timeout:10))
+        field.tap()
+        field.typeText("Solo Leveling\n")
+        let card = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@ AND label CONTAINS[c] %@", "catalog-series-", "Solo Leveling")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout:25))
+        card.tap()
+        XCTAssertTrue(app.buttons["series-read"].waitForExistence(timeout:25))
+        app.buttons["series-read"].tap()
+        XCTAssertTrue(app.buttons["Yer imi"].waitForExistence(timeout:20))
+        capture(app, name:"Reader controls")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(tabs.buttons["Kütüphane"].waitForExistence(timeout:10))
         tabs.buttons["Kütüphane"].tap()

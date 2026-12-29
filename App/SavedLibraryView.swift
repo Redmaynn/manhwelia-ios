@@ -109,8 +109,8 @@ struct SavedLibraryView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Kütüphanem").font(.largeTitle.bold()).tracking(-1)
-            Text("\(api.favoriteIDs.count) favori   ·   \(history.count) seri okudun")
+            Text("Kütüphanem").font(.title.bold()).tracking(-0.7)
+            Text("\(api.favoriteIDs.count) favori   ·   \(history.count) seri açıldı")
                 .font(.subheadline).foregroundStyle(MWTheme.muted)
             HStack {
                 Image(systemName: "magnifyingglass")
@@ -123,10 +123,10 @@ struct SavedLibraryView: View {
     private var controls: some View {
         VStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 20) {
+                HStack(spacing: 16) {
                     ForEach(categories,id: \.self) { name in
                         Button { selection = name } label: {
-                            Text(name).font(.subheadline.bold()).foregroundStyle(name == selection ? .white : MWTheme.muted)
+                            Text(name).font(.footnote.bold()).foregroundStyle(name == selection ? .white : MWTheme.muted)
                                 .frame(minHeight: 44).overlay(alignment: .bottom) {
                                     if name == selection { Capsule().fill(MWTheme.purple).frame(height: 3) }
                                 }
@@ -164,7 +164,7 @@ struct SavedLibraryView: View {
                         if row.favorite { Image(systemName: "bookmark.fill").font(.caption).padding(6).background(.black.opacity(0.72), in: Circle()).padding(4) }
                     }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.card.title).font(.subheadline.bold()).lineLimit(2,reservesSpace: !list)
+                    Text(row.card.title).font(.subheadline.bold()).lineLimit(list ? 2 : 3,reservesSpace: !list)
                     if let h = row.recent {
                         Text("Bölüm \(h.chapterNumber.formatted()) · %\(Int(row.fraction*100))").font(.caption2).foregroundStyle(MWTheme.muted)
                         ProgressView(value: row.fraction).tint(MWTheme.purple)

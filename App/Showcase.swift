@@ -173,7 +173,7 @@ struct SpotlightSlide: View {
                     RemoteArtwork(url: imageURL, fallback: api.url(item.coverUrl), focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 }
                 LinearGradient(colors: [Color.black.opacity(banner.shade), Color.black.opacity(banner.shade * 0.7), .clear], startPoint: gradientStart, endPoint: gradientEnd)
-                LinearGradient(colors: [.clear,.black.opacity(0.12),MWTheme.background.opacity(0.94)], startPoint:.top,endPoint:.bottom)
+                LinearGradient(colors: [.clear,.black.opacity(0.10),MWTheme.background.opacity(0.88)], startPoint:.top,endPoint:.bottom)
                 VStack(alignment: alignment, spacing: compact ? 5 : 7) {
                     if !banner.tag.isEmpty {
                         Text(banner.tag.uppercased()).font(.caption2.weight(.heavy)).tracking(1)
@@ -226,8 +226,7 @@ struct SpotlightSlide: View {
             .background(Color.spotlightHex(banner.accent, fallback: MWTheme.purple), in: RoundedRectangle(cornerRadius: 9))
     }
     private var detailLabel: some View {
-        Label("Seri hakkında", systemImage: "info.circle").labelStyle(.iconOnly).font(.caption.bold()).lineLimit(1)
-            .minimumScaleFactor(0.65).padding(.horizontal, 9).frame(height: 44)
+        Image(systemName:"info.circle").font(.system(size:MWTheme.iconSize,weight:.medium)).frame(width:44,height:44).accessibilityLabel("Seri hakkında")
             .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
     }
 }

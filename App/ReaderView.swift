@@ -251,7 +251,7 @@ struct ReaderView: View {
                 stepPage(forward ? 1 : -1, reader: reader)
             })
             if showControls { pageControls(reader) }
-            if currentPage+(layout=="double" ? 1:0)>=images.count && loadedPages.contains(images.count){chapterEnd(reader).padding(.bottom,4)}
+            if showControls && currentPage+(layout=="double" ? 1:0)>=images.count && loadedPages.contains(images.count){chapterEnd(reader).padding(.bottom,4)}
         }
     }
 
@@ -354,22 +354,42 @@ private struct ReaderImage: View {
     @State private var image: UIImage?
     @State private var aspect: CGFloat?
     @State private var failed = false
+    @State private var limited = false
     @State private var retry = 0
     var body: some View {
         Group {
             if let image {
-                if zoom>1.01{ScrollView(.horizontal,showsIndicators:false){Image(uiImage:image).resizable().scaledToFit().frame(width:UIScreen.main.bounds.width*CGFloat(zoom)).accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")}}else{Image(uiImage: image).resizable().scaledToFit().frame(maxWidth:.infinity).accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")}
+                if zoom > 1.01 {
+                    GeometryReader { geo in
+                        ScrollView(.horizontal, showsIndicators:false) {
+                            Image(uiImage:image).resizable().scaledToFit()
+                                .frame(width:geo.size.width * CGFloat(zoom))
+                                .accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")
+                        }
+                    }.aspectRatio(image.size.width / max(1,image.size.height) / CGFloat(zoom),contentMode:.fit)
+                } else {
+                    Image(uiImage:image).resizable().scaledToFit().frame(maxWidth:.infinity)
+                        .accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")
+                }
             }
             else if failed || url == nil {
-                Button { retry += 1 } label: {
-                    Label("Sayfa \(page) · Yeniden dene", systemImage: "arrow.clockwise")
-                }.foregroundStyle(MWTheme.muted).frame(maxWidth: .infinity).frame(minHeight: 240)
+                VStack(spacing: 8) {
+                    if limited {
+                        Label("Görsel indirme sınırına ulaşıldı", systemImage:"hourglass").font(.headline)
+                        Text("Sayfalar geçici olarak kullanılamıyor. Daha sonra tekrar dene.").font(.subheadline)
+                    }
+                    Button { retry += 1 } label: {
+                        Label("Sayfa \(page) · Yeniden dene", systemImage:"arrow.clockwise").frame(minHeight:44)
+                    }.disabled(url == nil)
+                }.multilineTextAlignment(.center).padding(16).foregroundStyle(MWTheme.muted)
+                    .frame(maxWidth:.infinity,minHeight:240).background(MWTheme.background)
             } else if let aspect { ArtworkSkeleton().aspectRatio(aspect, contentMode: .fit) }
             else { ArtworkSkeleton().frame(height: 300) }
         }
         .task(id: "\(url?.absoluteString ?? "")-\(retry)-\(active)") {
             image = nil
             failed = false
+            limited = false
             if let url, aspect == nil { aspect = ArtworkCache.shared.aspectRatio(for: url) }
             guard active, let url else { return }
             do {
@@ -378,6 +398,8 @@ private struct ReaderImage: View {
                     if result.size.height > 0 { aspect = result.size.width / result.size.height }
                     image = result;onReady()
                 }
+            } catch ArtworkFailure.downloadLimit {
+                if !Task.isCancelled { limited = true; failed = true }
             } catch { if !Task.isCancelled { failed = true } }
         }
         .onDisappear { image = nil }

@@ -4,6 +4,8 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
 
+enum ArtworkFailure: Error { case downloadLimit }
+
 @MainActor
 final class ArtworkCache {
     static let shared = ArtworkCache()
@@ -12,6 +14,7 @@ final class ArtworkCache {
     private let cdnSession: URLSession
     private let privateSession: URLSession
     private let publicURLCache: URLCache
+    private var pausePrefetchUntil = Date.distantPast
     private let ratios = NSCache<NSString, NSNumber>()
 
     private init() {
@@ -65,7 +68,7 @@ final class ArtworkCache {
 
     func prefetchPublicPages(_ urls: [URL]) async {
         for url in urls.prefix(2) where publicArtwork(url) {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, Date() >= pausePrefetchUntil else { return }
             _ = try? await image(from: url)
         }
     }
@@ -73,7 +76,14 @@ final class ArtworkCache {
     private func download(_ url: URL, thumbnail: Bool) async throws -> UIImage {
         let isPublic = publicArtwork(url)
         let (data, response) = try await (isPublic ? cdnSession : privateSession).data(from: url)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if http.statusCode == 403, data.count < 4096,
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
+           json["code"] as? String == "download_cap_exceeded" {
+            pausePrefetchUntil = Date().addingTimeInterval(300)
+            throw ArtworkFailure.downloadLimit
+        }
+        guard (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
         let image = try await Task.detached(priority: .utility) {
             try Self.decode(data, thumbnail: thumbnail)
         }.value

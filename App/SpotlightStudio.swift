@@ -212,9 +212,9 @@ private struct SpotlightEditor:View {
                     Picker("Görünürlük",selection:$banner.platform){Text("iOS").tag("mobile");Text("Web").tag("web");Text("Her ikisi").tag("both")}
                     schedule("Planlı başlangıç",$banner.startAt)
                     schedule("Planlı bitiş",$banner.endAt)
-                    Button("Yayınla"){operation=Task{await persist("published")}}
-                    Button("Taslak olarak kaydet"){operation=Task{await persist("draft")}}
-                    Button("Geçici gizle"){operation=Task{await persist("hidden")}}
+                    Button { operation=Task{await persist("published")} } label: { Label("Yayınla",systemImage:"paperplane.fill").font(.headline).foregroundStyle(MWTheme.mint) }
+                    Button { operation=Task{await persist("draft")} } label: { Label("Taslak olarak kaydet",systemImage:"square.and.pencil") }
+                    Button { operation=Task{await persist("hidden")} } label: { Label("Geçici gizle",systemImage:"eye.slash") }
                     if let message{Text(message).foregroundStyle(.orange)}
                     if busy{ProgressView(value:transferProgress){Text(transferProgress>=1 ? "Sunucuda doğrulanıyor…":"Görsel aktarımı")}currentValueLabel:{Text("%\(Int(transferProgress*100))")}}
                 }
