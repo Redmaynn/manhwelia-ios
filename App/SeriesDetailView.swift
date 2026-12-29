@@ -43,7 +43,7 @@ struct SeriesDetailView: View {
                 if let text = (detail?.series ?? series).description, !text.isEmpty {
                     Button { withAnimation { expanded.toggle() } } label: {
                         HStack(alignment: .top) {
-                            Text(text).lineSpacing(4).font(.subheadline).lineLimit(expanded ? nil : 3)
+                            Text(text).lineSpacing(MWTheme.lineGap).font(.subheadline).lineLimit(expanded ? nil : 3)
                                 .multilineTextAlignment(.leading).foregroundStyle(MWTheme.muted)
                             Spacer(minLength: 0)
                             Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.bold())
@@ -167,6 +167,7 @@ struct SeriesDetailView: View {
                 }
             }.padding(13).background(MWTheme.surface,in: RoundedRectangle(cornerRadius: 13))
             let matches = filteredChapters
+            let lastRead = chapters.first { $0.id == resumeID }
             if matches.isEmpty { Text("Eşleşen bölüm yok.").foregroundStyle(MWTheme.muted) }
             LazyVStack(spacing: 0) {
                 ForEach(matches.prefix(chapterLimit)) { chapter in
@@ -177,6 +178,7 @@ struct SeriesDetailView: View {
                                 .frame(width: 32,height: 32).background(MWTheme.surface,in: Circle())
                             VStack(alignment: .leading,spacing: 5) {
                                 Text(chapter.label).font(.subheadline.bold()).lineLimit(1)
+                                if let date = chapter.addedDate { Text(date).font(.caption2).foregroundStyle(MWTheme.muted) }
                                 if api.progress(for: chapter.id) > 0 {
                                     ProgressView(value: api.progressFraction(for: chapter.id)).tint(MWTheme.mint)
                                     Text(api.progressFraction(for: chapter.id) >= 1 ? "Son sayfaya ulaşıldı" : "Sayfa \(api.progress(for: chapter.id))").font(.caption2).foregroundStyle(MWTheme.muted)
@@ -185,7 +187,7 @@ struct SeriesDetailView: View {
                             Spacer()
                             if chapter.id == resumeID {
                                 Text("Devam").font(MWTheme.caption).foregroundStyle(MWTheme.purple)
-                            } else if let last = chapters.first(where: { $0.id == resumeID }), chapter.chapterNumber > last.chapterNumber, api.progress(for:chapter.id) == 0 {
+                            } else if let last = lastRead, chapter.chapterNumber > last.chapterNumber, api.progress(for:chapter.id) == 0 {
                                 Text("Yeni").font(MWTheme.caption).foregroundStyle(MWTheme.mint)
                             }
                             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(MWTheme.muted)

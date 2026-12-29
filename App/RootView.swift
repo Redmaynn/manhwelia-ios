@@ -20,6 +20,7 @@ enum MWTheme {
 }
 
 struct RootView: View {
+    @AppStorage("mw-accent") private var accent = "Mor"
     @State private var selection = 0
     var body: some View {
         TabView(selection: $selection) {
@@ -33,7 +34,7 @@ struct RootView: View {
                 .tabItem { Label("Hesap", systemImage: selection == 3 ? "person.crop.circle.fill" : "person.crop.circle") }.tag(3)
         }
         .onChange(of: selection) { _ in UISelectionFeedbackGenerator().selectionChanged() }
-        .tint(MWTheme.purple)
+        .tint(accent == "Nane" ? MWTheme.mint : accent == "Altın" ? MWTheme.gold : MWTheme.purple)
         .toolbarBackground(MWTheme.background, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .background(MWTheme.background)

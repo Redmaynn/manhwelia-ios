@@ -55,13 +55,28 @@ struct PagesSeries: Codable {
     }
 }
 
+private struct ChapterTimestamp: Decodable {
+    let display: String?
+    init(from decoder: Decoder) throws {
+        let single = try decoder.singleValueContainer()
+        if let value = try? single.decode(Double.self), value > 0, value < 100_000_000_000_000 {
+            let date = Date(timeIntervalSince1970: value > 10_000_000_000 ? value/1000 : value)
+            display = date.formatted(date:.abbreviated,time:.omitted)
+        } else if let value = try? single.decode(String.self),
+                  let date = ISO8601DateFormatter().date(from:String(value.prefix(10)) + "T12:00:00Z") {
+            display = date.formatted(date:.abbreviated,time:.omitted)
+        } else { display = nil }
+    }
+}
+
 struct PagesChapter: Decodable {
+    private let createdAt: ChapterTimestamp?
     let id: Int
     let chapterNumber: Double
     let title: String?
     func chapter(seriesID: String) -> Chapter {
         Chapter(id: String(id), seriesId: seriesID, chapterNumber: chapterNumber,
-                title: title ?? "", slug: String(id), pageCount: 0, publishState: "published")
+                title: title ?? "", slug: String(id), pageCount: 0, publishState: "published", addedDate: createdAt?.display)
     }
     var reference: ChapterReference {
         ChapterReference(id: String(id), chapterNumber: chapterNumber, title: title ?? "", slug: String(id))

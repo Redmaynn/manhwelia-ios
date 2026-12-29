@@ -66,6 +66,16 @@ final class NavigationSmokeTests: XCTestCase {
         let page = app.images.matching(NSPredicate(format: "identifier BEGINSWITH %@", "reader-page-")).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 40), "Live reader must render a real page")
         capture(app, name: "Reader")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(tabs.buttons["Kütüphane"].waitForExistence(timeout:10))
+        tabs.buttons["Kütüphane"].tap()
+        XCTAssertTrue(app.buttons["Okuma Geçmişi"].waitForExistence(timeout:10))
+        capture(app, name: "Library with progress")
+        let historyTab = app.buttons["Okuma Geçmişi"]
+        for _ in 0..<4 where !historyTab.isHittable { app.buttons["Favoriler"].swipeLeft() }
+        historyTab.tap()
+        XCTAssertTrue(app.staticTexts["Bugün"].waitForExistence(timeout:10))
+        capture(app, name: "History")
     }
 
     func testLoginFormRejectsInvalidCredentialsAndRegistrationRequiresTerms() throws {
@@ -77,6 +87,7 @@ final class NavigationSmokeTests: XCTestCase {
         let identifier=app.textFields["E-posta veya kullanıcı adı"]
         let password=app.secureTextFields["Şifre"]
         XCTAssertTrue(identifier.waitForExistence(timeout:10))
+        capture(app,name:"Account")
         identifier.tap()
         identifier.typeText("manhwelia-ci-nonexistent-4c2f")
         password.tap()

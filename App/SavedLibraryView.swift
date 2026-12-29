@@ -30,9 +30,9 @@ struct SavedLibraryView: View {
 
     private var entries: [ShelfEntry] {
         let recents = Dictionary(history.map { ($0.seriesId,$0) }, uniquingKeysWith: { a,_ in a })
-        let cards = Dictionary(catalog.map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
+        let cards = Dictionary(catalog.filter { recents[$0.id] != nil || api.favoriteIDs.contains($0.id) || states[$0.id] != nil }.map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
         var ids = history.map(\.seriesId)
-        ids += catalog.map(\.id).filter { recents[$0] == nil && (api.favoriteIDs.contains($0) || states[$0] != nil) }
+        ids += cards.keys.filter { recents[$0] == nil }.sorted()
         return ids.compactMap { id in
             let recent = recents[id]
             guard let card = cards[id] ?? recent?.libraryCard else { return nil }
@@ -95,6 +95,7 @@ struct SavedLibraryView: View {
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .task(id: api.user?.id) { await load() }
         .onAppear { history = api.localHistory() }
+        .onChange(of: api.user?.id) { _ in history = api.localHistory(); managing = nil; search = ""; states = UserDefaults.standard.dictionary(forKey:api.storageKey("shelves")) as? [String:String] ?? [:] }
         .onChange(of: api.libraryRevision) { _ in history = api.localHistory() }
         .refreshable { api.refreshCatalog(); await api.syncLibrary(); await load() }
         .sheet(item: $managing) { row in

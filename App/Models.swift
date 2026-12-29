@@ -77,6 +77,7 @@ struct Chapter: Decodable, Identifiable, Hashable {
     let slug: String
     let pageCount: Int
     let publishState: String?
+    var addedDate: String? = nil
 
     var label: String {
         let number = chapterNumber.formatted(.number.precision(.fractionLength(0...2)))

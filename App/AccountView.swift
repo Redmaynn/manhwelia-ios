@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AccountView: View {
+    @AppStorage("mw-accent") private var accent = "Mor"
     private enum FormMode: Equatable { case login, register }
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var identifier = ""
@@ -140,6 +141,9 @@ struct AccountView: View {
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Uygulama ayarları").font(.headline)
+                    Picker("Vurgu rengi",selection:$accent) {
+                        ForEach(["Mor","Nane","Altın"],id:\.self) { Text($0) }
+                    }.pickerStyle(.segmented)
                     Button { showReadingSettings = true } label: {
                         HStack {
                             Label("Okuma tercihleri", systemImage: "book")
