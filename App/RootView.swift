@@ -4,7 +4,7 @@ import UIKit
 enum MWTheme {
     static let gold = Color(red: 0.96, green: 0.78, blue: 0.42)
     static let raised = Color(red: 0.125, green: 0.145, blue: 0.212)
-    static let heading = MWType.screen
+    static let heading = MWType.section
     static let caption = MWType.chapter
     static let gutter: CGFloat = 16, gap: CGFloat = 12, radius: CGFloat = 8
     static let coverRatio: CGFloat = 2.0 / 3.0

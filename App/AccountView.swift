@@ -32,7 +32,7 @@ struct AccountView: View {
                     }
                     Text(user.displayName ?? user.username ?? "Manhwelia okuyucusu").font(MWType.screen)
                     Text("@\(user.username ?? "okuyucu")").foregroundStyle(MWTheme.muted)
-                    if let role = user.role { Text(role).font(MWType.chapter).tracking(1).foregroundStyle(MWTheme.purple) }
+                    if let role = user.role { Text(role).font(MWType.chapter).foregroundStyle(MWTheme.purple) }
                     HStack(spacing:16) {
                         Label("\(api.favoriteIDs.count) favori",systemImage:"bookmark.fill")
                         Label("\(api.localHistory().count) seri",systemImage:"book.fill")
@@ -54,7 +54,7 @@ struct AccountView: View {
                     }.buttonStyle(.plain)
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Uygulama ayarları").font(MWType.card)
+                    Text("Uygulama ayarları").font(MWType.section)
                     Picker("Vurgu rengi",selection:$accent) {
                         ForEach(["Mor","Nane","Altın"],id:\.self) { Text($0) }
                     }.pickerStyle(.segmented)

@@ -92,6 +92,7 @@ struct SavedLibraryView: View {
         .scrollDismissesKeyboard(.immediately)
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Kütüphane").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement:.principal) { Brand() } }
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .task(id: api.user?.id) { await load() }
         .onAppear { history = api.localHistory() }
@@ -109,8 +110,11 @@ struct SavedLibraryView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Kütüphanem").font(MWType.large).tracking(-0.7)
-            Text("\(api.favoriteIDs.count) favori   ·   \(history.count) seri açıldı")
+            HStack {
+                Text("Kütüphanem").font(MWType.large).tracking(-0.4)
+                Spacer()
+            }
+            Text("\(api.favoriteIDs.count) favori · Geçmişte \(Set(history.map(\.seriesId)).count) seri")
                 .font(MWType.body).foregroundStyle(MWTheme.muted)
             HStack {
                 Image(systemName: "magnifyingglass")
@@ -151,7 +155,7 @@ struct SavedLibraryView: View {
                         Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44,height: 44)
                     }.accessibilityLabel(grid ? "Liste görünümü" : "Izgara görünümü")
                 }
-            }.font(MWType.chapter).frame(minHeight: 44)
+            }.font(MWType.secondary).frame(minHeight: 44)
         }
     }
 
@@ -164,7 +168,7 @@ struct SavedLibraryView: View {
                         if row.favorite { Image(systemName: "bookmark.fill").font(MWType.chapter).padding(6).background(.black.opacity(0.72), in: Circle()).padding(4) }
                     }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.card.title).font(MWType.button).lineLimit(list ? 2 : 3,reservesSpace: !list)
+                    Text(row.card.title).font(MWType.card).lineLimit(list ? 2 : 3,reservesSpace: !list)
                     if let h = row.recent {
                         Text("Bölüm \(h.chapterNumber.formatted()) · %\(Int(row.fraction*100))").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                         ProgressView(value: row.fraction).tint(MWTheme.purple)
@@ -226,10 +230,10 @@ struct SavedLibraryView: View {
                         .rotationEffect(.degrees(i == 4 ? 18 : 0), anchor: .bottom)
                 }
             }.padding(.horizontal,32).padding(.bottom,3).overlay(alignment:.bottom) { Capsule().fill(MWTheme.muted).frame(height: 3) }
-            Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Kütüphanen seni bekliyor" : "Bu seçimde seri yok").font(MWType.card)
-            Text("Sevdiğin serileri kaydet, sonra kaldığın yerden devam et.").font(MWType.body).foregroundStyle(MWTheme.muted)
+            Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Kütüphanen henüz boş" : "Sonuç bulunamadı").font(MWType.card)
+            Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Sevdiğin serileri kaydet, kaldığın yerden devam et." : "Aramanı veya filtreleri değiştir.").font(MWType.body).foregroundStyle(MWTheme.muted)
             NavigationLink { CatalogView() } label: { Label("Serileri keşfet", systemImage: "safari").padding(12).background(MWTheme.accent,in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
-        }.frame(maxWidth: .infinity).padding(.vertical,24)
+        }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical,24)
     }
 
     private func bucket(_ row: ShelfEntry) -> Int {

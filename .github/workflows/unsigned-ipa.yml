@@ -48,7 +48,8 @@ jobs:
           data = json.load(open('devices.json'))['devices']
           for runtime in sorted(data, reverse=True):
               phones = [d for d in data[runtime] if d['name'].startswith('iPhone') and d.get('isAvailable')]
-              regular = next((d for d in phones if not any(x in d['name'] for x in ('Max', 'Plus', 'Pro'))), None)
+              regular = next((d for model in ('iPhone SE (3rd generation)', 'iPhone 13 mini', 'iPhone 16e', 'iPhone 17e', 'iPhone 16', 'iPhone 17') for d in phones if d['name'] == model), None)
+              regular = regular or next((d for d in phones if not any(x in d['name'] for x in ('Max', 'Plus', 'Pro'))), None)
               large = next((d for d in phones if 'Max' in d['name'] or 'Plus' in d['name']), None)
               if regular and large:
                   print('PHONE_SMALL=' + regular['udid'])

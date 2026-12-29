@@ -90,7 +90,7 @@ struct ReaderView: View {
                             Image(systemName:"list.bullet").frame(width:44,height:44).accessibilityLabel("Bölümler")
                         }
                         Spacer()
-                        Text("\(currentPage) / \(images.count)").font(.caption.monospacedDigit().bold())
+                        Text("\(currentPage) / \(images.count)").font(MWType.chapter.monospacedDigit())
                         Button { openChapter(reader.nextChapter) } label: {
                             Image(systemName: "forward.end.fill").frame(width: 44,height: 44)
                         }.disabled(reader.nextChapter == nil).accessibilityLabel("Sonraki bölüm")
@@ -181,7 +181,7 @@ struct ReaderView: View {
                 }
             }).disabled(images.count < 2).tint(MWTheme.mint).accessibilityLabel("Sayfaya git")
             Text(previewPage == nil ? "\(100 * page / max(1, images.count))%" : "s. \(page)")
-                .font(.caption.bold().monospacedDigit()).frame(minWidth: 44)
+                .font(MWType.chapter.monospacedDigit()).frame(minWidth: 44)
         }.padding(.horizontal, 12)
     }
 
@@ -269,7 +269,7 @@ struct ReaderView: View {
             Button { stepPage(-1, reader: reader) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 42) }
                 .disabled(currentPage <= 1 && reader.prevChapter == nil)
             Spacer()
-            Text("\(min(currentPage, max(1, images.count))) / \(images.count)").font(.caption.monospacedDigit().bold())
+            Text("\(min(currentPage, max(1, images.count))) / \(images.count)").font(MWType.chapter.monospacedDigit())
             Spacer()
             Button { stepPage(1, reader: reader) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 42) }
                 .disabled(currentPage + (layout == "double" ? 2 : 1) > images.count && reader.nextChapter == nil)
@@ -448,21 +448,21 @@ struct ReaderSettingsView: View {
                     if autoScroll { VStack(alignment: .leading) { Text("Hız \(Int(speed))"); Slider(value: $speed, in: 1...7, step: 1) } }
                     VStack(alignment: .leading) { Text("Sayfa aralığı \(Int(gap))"); Slider(value: $gap, in: 0...20, step: 2) }
                 }
-                Toggle("Bölüm sonunda otomatik geç",isOn:$autoNext)
+                Toggle("Sonraki bölümü otomatik aç",isOn:$autoNext)
                 } header: { Label("Hareket",systemImage:"arrow.up.and.down") }
                 Section {
-                Toggle("Tam ekran başlat",isOn:$immersive)
+                Toggle("Tam ekranda aç",isOn:$immersive)
                 VStack(alignment: .leading) {
                     Label("Karartma %\(Int(dim * 100))", systemImage: "moon.stars")
                     Slider(value: $dim, in: 0...0.65, step: 0.05).tint(MWTheme.purple)
                 }
                 Toggle("Ekranı açık tut",isOn:$keepAwake)
-                if layout=="vertical"{VStack(alignment:.leading){Text("Yakınlaştırma \(Int(zoom*100))%");Slider(value:$zoom,in:1...2,step:0.1)}}
+                if layout=="vertical"{VStack(alignment:.leading){Text("Yakınlaştırma %\(Int(zoom*100))");Slider(value:$zoom,in:1...2,step:0.1)}}
                 Picker("Arka plan", selection: $background) { Text("Gece").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
                 } header: { Label("Ekran",systemImage:"sun.max") } footer: { Text("Kontrolleri açmak için sayfaya bir kez dokun.") }
             }
             .scrollContentBackground(.hidden).background(MWTheme.background)
-            .navigationTitle("Okuyucu ayarları")
+            .font(MWType.body).textCase(nil).navigationTitle("Okuyucu ayarları").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Bitti") { dismiss() }.tint(MWTheme.purple) } }
         }.preferredColorScheme(.dark)
     }

@@ -56,7 +56,7 @@ struct PosterTile: View {
                             .padding(6).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6)).padding(6)
                     }
                 }
-            Text(item.title).font(MWType.button).lineLimit(2, reservesSpace: true)
+            Text(item.title).font(MWType.card).lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
             HStack(spacing: 4) {
                 if let number = api.latestNumber(item.id) {
@@ -176,7 +176,7 @@ struct SpotlightSlide: View {
                 LinearGradient(colors: [.clear,.black.opacity(0.10),MWTheme.background.opacity(0.88)], startPoint:.top,endPoint:.bottom)
                 VStack(alignment: alignment, spacing: compact ? 5 : 7) {
                     if !banner.tag.isEmpty {
-                        Text(banner.tag).font(MWType.chapter).tracking(1)
+                        Text(banner.tag).font(MWType.chapter).tracking(0.3)
                             .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.52), in: Capsule())
                     }
                     if let localLogo {

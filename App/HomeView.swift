@@ -99,10 +99,10 @@ struct HomeView: View {
                                     CoverView(path: items[index].coverUrl,width:128)
                                         .overlay(alignment:.bottomLeading) {
                                             Text(String(index+1)).font(MWType.rank)
-                                                .italic().tracking(-6).foregroundStyle(index == 0 ? MWTheme.gold : Color.white)
+                                                .tracking(-2).foregroundStyle(index == 0 ? MWTheme.gold : Color.white)
                                                 .shadow(color:.black.opacity(0.8),radius:5,y:2).offset(x:-26,y:10)
                                         }.padding(.leading,26)
-                                    Text(items[index].title).font(MWType.button).lineLimit(2,reservesSpace:true)
+                                    Text(items[index].title).font(MWType.card).lineLimit(2,reservesSpace:true)
                                         .multilineTextAlignment(.leading)
                                 }.frame(width:154)
                             }.buttonStyle(.plain)
@@ -128,7 +128,7 @@ struct HomeView: View {
                     HStack(spacing: 13) {
                         CoverView(path: item.coverUrl, width: 46)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(item.title).font(MWType.button).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(item.title).font(MWType.card).lineLimit(2).multilineTextAlignment(.leading)
                             HStack(spacing: 7) {
                                 if let number = api.latestNumber(item.id) {
                                     Text("Bölüm \(number.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.purple)
@@ -161,7 +161,7 @@ struct HomeView: View {
                             HStack(spacing: 12) {
                                 CoverView(path: item.coverUrl, width: 72)
                                 VStack(alignment: .leading, spacing: 7) {
-                                    Text(item.seriesTitle).font(MWType.button).lineLimit(2)
+                                    Text(item.seriesTitle).font(MWType.card).lineLimit(2)
                                     Text("Bölüm \(item.chapterNumber.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                     if api.progress(for: item.chapterId) > 0 {
                                         ProgressView(value: api.progressFraction(for: item.chapterId)).tint(MWTheme.purple)

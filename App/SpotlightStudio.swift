@@ -17,13 +17,13 @@ struct SpotlightStudio: View {
         List {
             if let message { Text(message).foregroundStyle(.orange); Button("Yenile") { Task { await load() } } }
             if let config {
-                Section("Vitrin kontrolü") {
+                Section("Vitrin ayarları") {
                     Toggle("Vitrini göster", isOn: $settings.enabled)
                     Stepper("Geçiş: \(settings.interval) sn", value: $settings.interval, in: 3...20)
                     Stepper("En fazla \(settings.maxActive) aktif banner", value: $settings.maxActive, in: 1...10)
-                    Button("Ayarları kaydet") { Task { await mutate(.init(revision: config.revision, action: "settings", settings: settings)) } }.disabled(settings == config.settings)
+                    Button("Değişiklikleri kaydet") { Task { await mutate(.init(revision: config.revision, action: "settings", settings: settings)) } }.disabled(settings == config.settings)
                 }
-                Section(kind=="promo" ? "Promosyon bannerları":"Spotlight bannerları") {
+                Section(kind=="promo" ? "Duyuru görselleri":"Öne çıkan seriler") {
                     let filtered=config.items.filter{($0.kind ?? "spotlight")==kind}
                     if filtered.isEmpty { Text("Henüz banner oluşturulmadı.").foregroundStyle(MWTheme.muted) }
                     ForEach(filtered) { banner in
@@ -58,7 +58,7 @@ struct SpotlightStudio: View {
                 }
             } else if busy { ProgressView("Studio yükleniyor…") }
         }
-        .navigationTitle(kind=="promo" ? "Promosyonlar":"Spotlight yönetimi").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(kind=="promo" ? "Banner yönetimi":"Spotlight yönetimi").navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
         .scrollContentBackground(.hidden).background(MWTheme.background)
         .disabled(busy)
@@ -164,7 +164,7 @@ private struct SpotlightEditor:View {
                     TextField("Tanıtım etiketi",text:$banner.tag)
                 }
                 Section("Görseller"){
-                    TextField("Banner HTTPS URL",text:$banner.image).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Banner bağlantısı (HTTPS)",text:$banner.image).textInputAutocapitalization(.never).autocorrectionDisabled()
                     PhotosPicker(selection:$photo,matching:.images){Label("Galeriden görsel seç",systemImage:"photo")}
                     Button("Dosyalardan görsel seç"){slot="image";files=true}
                     Menu("Mevcut medya kütüphanesi"){
@@ -174,7 +174,7 @@ private struct SpotlightEditor:View {
                     }
                     if !library.isEmpty{Menu("Studio medya kütüphanesi"){ForEach(library,id:\.self){url in Button(URL(string:url)?.lastPathComponent ?? url){banner.image=url;imageBytes=nil}}}}
                     Button("Serinin görselini kullan"){banner.image="";imageBytes=nil}
-                    TextField("Logo HTTPS URL",text:$banner.logo).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Logo bağlantısı (HTTPS)",text:$banner.logo).textInputAutocapitalization(.never).autocorrectionDisabled()
                     PhotosPicker(selection:$logo,matching:.images){Label("Galeriden logo seç",systemImage:"photo")}
                     Button("Dosyalardan logo seç"){slot="logo";files=true}
                     Button("Logoyu kaldır"){logoBytes=nil;banner.logo=""}
@@ -182,7 +182,7 @@ private struct SpotlightEditor:View {
                     slider("Yatay odak",$banner.focusX,0...1)
                     slider("Dikey odak",$banner.focusY,0...1)
                     slider("Yakınlaştırma",$banner.zoom,1...2)
-                    Text("Yeni taslak görselleri cihazda saklanır; yayınlandığında B2'ye yüklenir.").font(MWType.chapter)
+                    Text("Görseller yayınlanana kadar bu cihazda saklanır.").font(MWType.chapter)
                 }
                 Section("Tasarım"){
                     Picker("Başlık konumu",selection:$banner.titlePosition){alignments}
@@ -195,10 +195,10 @@ private struct SpotlightEditor:View {
                     slider("Karartma",$banner.shade,0.35...0.95)
                     Picker("Karartma yönü",selection:$banner.gradient){Text("Alttan").tag("bottom");Text("Soldan").tag("leading");Text("Sağdan").tag("trailing")}
                     Picker("Buton konumu",selection:$banner.buttonPosition){alignments}
-                    TextField("Okuma butonu",text:$banner.buttonText)
+                    TextField("Okuma düğmesi metni",text:$banner.buttonText)
                     TextField("Vurgu rengi (#RRGGBB)",text:$banner.accent)
-                    Toggle("Favori butonu",isOn:$banner.showFavorite)
-                    Toggle("Seri hakkında butonu",isOn:$banner.showDetails)
+                    Toggle("Favorilere ekle düğmesi",isOn:$banner.showFavorite)
+                    Toggle("Seri bilgisi düğmesi",isOn:$banner.showDetails)
                 }
                 if banner.kind=="promo" {
                     Section("Yönlendirme"){
@@ -219,7 +219,7 @@ private struct SpotlightEditor:View {
                     if busy{ProgressView(value:transferProgress){Text(transferProgress>=1 ? "Sunucuda doğrulanıyor…":"Görsel aktarımı")}currentValueLabel:{Text("%\(Int(transferProgress*100))")}}
                 }
             }.scrollContentBackground(.hidden).background(MWTheme.background).disabled(busy)
-            .navigationTitle("Spotlight editörü").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Vitrini düzenle").navigationBarTitleDisplayMode(.inline)
             .toolbar{ToolbarItem(placement:.cancellationAction){Button(busy ? "İptal et":"Kapat"){if busy{operation?.cancel()}else{dismiss()}}}}
             .interactiveDismissDisabled(busy)
             .task(id:photo){if let photo{await choose(photo,"image")}}

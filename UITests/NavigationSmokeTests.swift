@@ -98,6 +98,25 @@ final class NavigationSmokeTests: XCTestCase {
         capture(app, name: "History")
     }
 
+    func testGuestAndRecovery() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout:15))
+        tabs.buttons["Hesap"].tap()
+        let help = app.buttons["Şifremi unuttum"]
+        XCTAssertTrue(help.waitForExistence(timeout:10))
+        help.tap()
+        XCTAssertTrue(app.staticTexts["contact@manhwelia.com"].waitForExistence(timeout:5))
+        capture(app,name:"Recovery")
+        app.buttons["Girişe dön"].tap()
+        let guest = app.buttons["Misafir olarak devam et"]
+        for _ in 0..<3 where !guest.isHittable { app.swipeUp() }
+        guest.tap()
+        XCTAssertTrue(app.textFields["Seri veya tür ara"].waitForExistence(timeout:10))
+        capture(app,name:"Guest")
+    }
+
     func testLoginFormRejectsInvalidCredentialsAndRegistrationRequiresTerms() throws {
         let app=XCUIApplication()
         app.launch()
@@ -109,6 +128,7 @@ final class NavigationSmokeTests: XCTestCase {
         XCTAssertTrue(identifier.waitForExistence(timeout:10))
         capture(app,name:"Account")
         identifier.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout:5))
         capture(app,name:"Keyboard")
         identifier.typeText("manhwelia-ci-nonexistent-4c2f")
         password.tap()

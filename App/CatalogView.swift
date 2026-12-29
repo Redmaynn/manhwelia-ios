@@ -110,7 +110,7 @@ struct CatalogView: View {
                 } else if matches.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").font(MWType.screen).foregroundStyle(MWTheme.purple)
-                        Text("Bu seçime uygun seri bulunamadı.").font(MWType.body).foregroundStyle(MWTheme.muted)
+                        Text("Sonuç bulunamadı").font(MWType.body).foregroundStyle(MWTheme.muted)
                     }.frame(maxWidth: .infinity).padding(.vertical, 24)
                     Button("Filtreleri temizle") { genre = ""; status = ""; type = ""; query = "" }
                 }
@@ -143,7 +143,7 @@ struct CatalogView: View {
                             ForEach(Set(items.compactMap(\.status)).sorted(),id: \.self) { Text($0) }
                         }
                         Picker("Seri tipi", selection: $type) {
-                            Text("Tüm tipler").tag("")
+                            Text("Tüm formatlar").tag("")
                             ForEach(Set(items.compactMap(\.type)).filter { !$0.isEmpty }.sorted(), id: \.self) { Text($0) }
                         }
 

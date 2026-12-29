@@ -30,7 +30,7 @@ struct AuthenticationView: View {
             masthead
             Text(registering ? "Aramıza katıl" : "Kaldığın yerden devam et")
                 .font(MWType.screen).fixedSize(horizontal:false,vertical:true)
-            Text(registering ? "Favorilerini tek bir yerde topla." : "Serilerini takip etmek için giriş yap.")
+            Text(registering ? "Favorilerini tek bir yerde topla." : "Favorilerine ve okuma geçmişine ulaş.")
                 .font(MWType.body).foregroundStyle(MWTheme.muted).padding(.top,-8)
             fields.disabled(busy)
             if let message {
@@ -41,7 +41,7 @@ struct AuthenticationView: View {
                 HStack(spacing:8) {
                     if busy { ProgressView().tint(.white) }
                     Text(busy ? "Lütfen bekle…" : registering ? "Hesap oluştur" : secondFactor ? "Kodu doğrula" : "Giriş yap")
-                    if !busy { Image(systemName:"arrow.right") }
+                    if !busy { Image(systemName:"arrow.right").accessibilityHidden(true) }
                 }.font(MWType.button).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:48)
                     .background(MWTheme.accent, in:RoundedRectangle(cornerRadius:11))
             }.buttonStyle(AuthPress()).disabled(busy || !ready).opacity(ready || busy ? 1 : 0.72)
@@ -51,16 +51,18 @@ struct AuthenticationView: View {
                     .font(MWType.button).tint(MWTheme.purple).frame(minHeight:44)
             }.font(MWType.secondary).frame(maxWidth:.infinity).disabled(busy)
             if !registering {
-                Button { focus = nil; password = ""; code = ""; onGuest() } label: {
+                Button { focus = nil; password = ""; identifier = ""; code = ""; secondFactor = false; visible = false; token = nil; challenge += 1; onGuest() } label: {
                     Label("Misafir olarak devam et",systemImage:"book").frame(maxWidth:.infinity,minHeight:44)
                 }.font(MWType.button).tint(MWTheme.muted).disabled(busy)
             }
             Divider()
         }
         .onAppear { covers = api.cachedCovers }
+        .onChange(of:username) { _ in message = nil }
         .onChange(of:identifier) { _ in message = nil }
         .onChange(of:password) { _ in message = nil }
         .onChange(of:code) { _ in message = nil }
+        .toolbar { ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("Bitti") { focus = nil } } }
         .sheet(isPresented:$help) { recovery }
     }
 
@@ -81,7 +83,7 @@ struct AuthenticationView: View {
                 LinearGradient(colors:[.black.opacity(0.12),.black.opacity(0.24),MWTheme.background],startPoint:.top,endPoint:.bottom)
                 Brand().padding(.leading,20).padding(.bottom,12)
             }
-        }.frame(height:focus == nil ? 164 : 84).padding(.horizontal,-20).padding(.top,-20)
+        }.frame(height:focus == nil ? 178 : 94).padding(.horizontal,-20).padding(.top,-20)
     }
 
     private func row<Content:View>(_ id: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {
@@ -89,7 +91,7 @@ struct AuthenticationView: View {
             Image(systemName:icon).frame(width:20).foregroundStyle(focus == id ? MWTheme.purple : MWTheme.muted)
                 .accessibilityHidden(true)
             content()
-        }.font(MWType.card).textInputAutocapitalization(.never).autocorrectionDisabled()
+        }.font(MWType.body).textInputAutocapitalization(.never).autocorrectionDisabled()
             .padding(.horizontal,12).frame(minHeight:50)
             .background(MWTheme.surface,in:RoundedRectangle(cornerRadius:10))
             .overlay { RoundedRectangle(cornerRadius:10).stroke(focus == id ? MWTheme.purple : Color.white.opacity(0.11),lineWidth:1) }
@@ -98,8 +100,8 @@ struct AuthenticationView: View {
     private func secret(_ id:Field, _ label:String, _ value:Binding<String>, _ reveal:Binding<Bool>) -> some View {
         row(id,"lock") {
             Group {
-                if reveal.wrappedValue { TextField(label,text:value) }
-                else { SecureField(label,text:value) }
+                if reveal.wrappedValue { TextField(label,text:value,prompt:Text(label).foregroundColor(MWTheme.muted)) }
+                else { SecureField(label,text:value,prompt:Text(label).foregroundColor(MWTheme.muted)) }
             }.focused($focus,equals:id).textContentType(registering ? .newPassword : .password)
                 .onSubmit { if id == .password && registering { focus = .repeatPassword } else { submit() } }
             Button {
@@ -114,10 +116,10 @@ struct AuthenticationView: View {
     @ViewBuilder private var fields: some View {
         if registering {
             row(.username,"person") {
-                TextField("Kullanıcı adı",text:$username).focused($focus,equals:.username)
+                TextField("Kullanıcı adı",text:$username,prompt:Text("Kullanıcı adı").foregroundColor(MWTheme.muted)).focused($focus,equals:.username)
                     .textContentType(.username).submitLabel(.next).onSubmit { focus = .identifier }
             }
-            if !validUser { hint("3–24 karakter kullan. İngilizce harf, rakam ve alt çizgi geçerli.", !username.isEmpty) }
+            if !validUser { hint("3–24 karakter · A–Z, a–z, 0–9 veya _", !username.isEmpty) }
         }
         row(.identifier,registering ? "envelope" : "at") {
             TextField(registering ? "E-posta" : "E-posta veya kullanıcı adı",text:$identifier)
@@ -135,7 +137,7 @@ struct AuthenticationView: View {
         } else {
             if secondFactor {
                 row(.code,"shield") {
-                    TextField("Doğrulama veya kurtarma kodu",text:$code).focused($focus,equals:.code).textContentType(.oneTimeCode)
+                    TextField("Doğrulama veya kurtarma kodu",text:$code,prompt:Text("Doğrulama veya kurtarma kodu").foregroundColor(MWTheme.muted)).focused($focus,equals:.code).textContentType(.oneTimeCode)
                 }
             }
             Button("Şifremi unuttum") { focus = nil; help = true }
@@ -196,7 +198,7 @@ struct AuthenticationView: View {
                     try await api.register(username:user,email:login,password:password,acceptTerms:accepted,turnstileToken:token)
                 } else {
                     let done = try await api.login(identifier:login,password:password,totpCode:secondFactor ? code : nil,turnstileToken:token)
-                    if !done { secondFactor = true; focus = .code; return }
+                    if !done { visible = false; secondFactor = true; focus = .code; return }
                 }
                 password = ""; confirmation = ""; code = ""
                 success = registering ? "Hesabın oluşturuldu." : "Giriş yaptın."

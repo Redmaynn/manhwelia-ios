@@ -36,7 +36,7 @@ struct SpotlightBanner: Codable, Identifiable, Equatable {
     var focusY = 0.5
     var zoom = 1.0
     var titlePosition = "leading"
-    var titleSize = 30.0
+    var titleSize = 26.0
     var titleColor = "#ffffff"
     var showDescription = true
     var showRating = true
