@@ -21,16 +21,26 @@ jobs:
         run: >-
           xcodebuild -project Manhwelia.xcodeproj -scheme Manhwelia
           -configuration Release -sdk iphoneos -derivedDataPath build
-          CODE_SIGNING_ALLOWED=NO build
+          CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER build
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Manhwelia.app Payload/Manhwelia.app
+          test "$(plutil -extract CFBundleVersion raw Payload/Manhwelia.app/Info.plist)" = "$GITHUB_RUN_NUMBER"
           ditto -c -k --sequesterRsrc --keepParent Payload Manhwelia-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: manhwelia-unsigned-native-ipa
           path: Manhwelia-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Create download metadata
+        run: |
+          printf '{"build":%s,"bytes":%s}\n' "$GITHUB_RUN_NUMBER" "$(stat -f%z Manhwelia-unsigned.ipa)" > ios-release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-release-metadata
+          path: ios-release.json
           if-no-files-found: error
 
   simulator-tests:
