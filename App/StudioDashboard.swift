@@ -9,6 +9,7 @@ struct StudioDashboard:View{
             VStack(alignment:.leading,spacing:16){
                 Label("Manhwelia Studio",systemImage:"square.stack.3d.up.fill").font(MWType.chapter).tracking(0.3).foregroundStyle(MWTheme.purple)
                 Text("Yayın merkezi").font(MWType.large).tracking(-0.7)
+                NavigationLink{StudioAssets(preview:true)}label:{Label("Vitrini önizle",systemImage:"play.rectangle.fill").font(MWType.button).padding(12).frame(maxWidth:.infinity).background(MWTheme.accent,in:RoundedRectangle(cornerRadius:12))}
                 if let data{
                     VStack(spacing:4){
                     HStack(spacing:12){metric("Seriler",data.seriesCount,"books.vertical");metric("Bölümler",data.chapterCount,"book")}
@@ -86,7 +87,7 @@ struct StudioAssets:View{
                 if let config{
                     ForEach(config.items){banner in
                         if let item=rows.first(where:{Int($0.id)==banner.seriesId}){
-                            if preview{SpotlightSlide(banner:banner,item:item,interactive:false).frame(height:320).clipShape(RoundedRectangle(cornerRadius:12))}
+                            if preview{SpotlightSlide(banner:banner,item:item,interactive:false).frame(height:414).clipShape(RoundedRectangle(cornerRadius:12))}
                             else{HStack{RemoteArtwork(url:api.url(banner.image.isEmpty ? item.bannerUrl ?? item.coverUrl:banner.image)).frame(width:105,height:65).clipShape(RoundedRectangle(cornerRadius:8));VStack(alignment:.leading){Text(banner.title.isEmpty ? item.title:banner.title);if !banner.image.isEmpty{Text(banner.image).font(MWType.chapter).lineLimit(2).textSelection(.enabled)}};Spacer()}}
                         }
                     }

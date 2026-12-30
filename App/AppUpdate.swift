@@ -32,7 +32,7 @@ final class UpdateCheck: ObservableObject {
     }()
 
     func check() async {
-        guard !checking, offer == nil, nextCheck <= Date(),
+        guard !defaults.bool(forKey:"mw-silence-updates"), !checking, offer == nil, nextCheck <= Date(),
               let raw = Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
               let installed = Int(raw), installed > 0 else { return }
         checking = true

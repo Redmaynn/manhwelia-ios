@@ -67,6 +67,30 @@ final class NavigationSmokeTests: XCTestCase {
         let loaded = page.waitForExistence(timeout: 40)
         capture(app, name: "Reader")
         XCTAssertTrue(loaded, "Live reader must render a real page")
+        let viewport=app.scrollViews["chapter-viewport"].firstMatch
+        XCTAssertTrue(viewport.waitForExistence(timeout:5))
+        let center=viewport.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.35))
+        func checkWidth(_ enlarged:Bool) {
+            let expected=XCTNSPredicateExpectation(predicate:NSPredicate { object,_ in
+                guard let image=object as? XCUIElement,image.exists else{return false}
+                let width=image.frame.width
+                return enlarged ? width>viewport.frame.width*1.2 : abs(width-viewport.frame.width)<2
+            },object:page)
+            wait(for:[expected],timeout:6)
+        }
+        checkWidth(false)
+        center.doubleTap()
+        checkWidth(true)
+        capture(app,name:"Reader zoom")
+        center.doubleTap()
+        checkWidth(false)
+        viewport.pinch(withScale:2,velocity:2)
+        checkWidth(true)
+        viewport.pinch(withScale:0.4,velocity:-2)
+        checkWidth(false)
+        viewport.swipeUp()
+        XCTAssertTrue(app.buttons["Yer imi"].exists)
+        capture(app,name:"Reader after pinch")
     }
 
     func testLibraryAfterChapterOpen() throws {

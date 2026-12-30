@@ -27,8 +27,8 @@ struct CatalogView: View {
             (term.isEmpty || ([item.title] + item.topics).contains { $0.range(of: term, options: [.caseInsensitive,.diacriticInsensitive], locale: Locale(identifier: "tr_TR")) != nil })
         }
         if order == "A–Z" { list.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending } }
-        if order == "Popüler" { list.sort{api.popularity($0.id)>api.popularity($1.id)} }
-        if order == "Güncel" { list.sort{(api.latestDate($0.id) ?? "") > (api.latestDate($1.id) ?? "")} }
+        if order == "Popüler" { let index=api.popularityIndex();list.sort{(index[$0.id] ?? 0) > (index[$1.id] ?? 0)} }
+        if order == "Güncel" { let dates=Dictionary(list.map{($0.id,api.latestDate($0.id) ?? "")},uniquingKeysWith:max); list.sort{(dates[$0.id] ?? "") > (dates[$1.id] ?? "")} }
         if order == "Yeni" { list.sort { (Int($0.id) ?? 0) > (Int($1.id) ?? 0) } }
         if order == "Puan" { list.sort { ($0.ratingAvg ?? -1) > ($1.ratingAvg ?? -1) } }
         return list

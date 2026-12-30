@@ -5,6 +5,7 @@ struct AccountView: View {
     var onGuest: () -> Void = {}
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var success: String?
+    @AppStorage("mw-silence-updates") private var silenceUpdates=false
     @AppStorage("mw-data-saver") private var saver=false
     @State private var cacheCleared = false
     @State private var showReadingSettings = false
@@ -76,6 +77,8 @@ struct AccountView: View {
                         }.frame(maxWidth: .infinity, minHeight: 44)
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain)
+                    Divider()
+                    Toggle("Yeni sürüm uyarıları",isOn:Binding(get:{!silenceUpdates},set:{silenceUpdates = !$0})).tint(MWTheme.deep)
                     Divider()
                     ShelfHeading("Veri ve depolama")
                     Toggle("Yalnızca görünen sayfaları yükle",isOn:$saver).tint(MWTheme.deep)

@@ -115,7 +115,7 @@ final class ManhweliaAPI: ObservableObject {
             favoriteIDs = Set(UserDefaults.standard.stringArray(forKey: storageKey("favorites")) ?? [])
             libraryNotice = nil
         }
-        if updated == nil { canManageSpotlight = false }
+        if changed || updated?.role != "founder" { canManageSpotlight = false }
     }
 
     private func persistCookie(_ response: HTTPURLResponse) {
@@ -148,15 +148,22 @@ final class ManhweliaAPI: ObservableObject {
             guard let current=response.user else{clearSession();return}
             applyUser(current);csrfToken=response.csrfToken;authCapabilities=response.authCapabilities
             if let cookie=nativeCookie,cookie.expires.timeIntervalSinceNow<7*86400 {
-                let _:EmptyResponse = try await request("/api/auth/refresh",method:"POST",body:[:])
+                do {
+                    let _:EmptyResponse = try await request("/api/auth/refresh",method:"POST",body:[:])
+                } catch let ManhweliaError.http(status,message) where status==401 || status==403 {
+                    throw ManhweliaError.http(status,message)
+                } catch {
+                    // A verified session still works during a temporary refresh outage.
+                    lastSessionCheck = .distantPast
+                }
             }
             guard epoch==authEpoch else{return}
             await checkSpotlightAccess()
             await syncLibrary()
         } catch let error as ManhweliaError {
             guard epoch==authEpoch else{return}
-            if case .http(let status,_) = error, status==401 || status==403 {clearSession()}
-        } catch {}
+            if case .http(let status,_) = error, status==401 || status==403 {clearSession()} else {lastSessionCheck = .distantPast}
+        } catch {lastSessionCheck = .distantPast}
     }
 
     func login(identifier:String,password:String,totpCode:String?,turnstileToken:String?) async throws->Bool {
@@ -209,7 +216,7 @@ final class ManhweliaAPI: ObservableObject {
 
     func refreshCatalog() { catalogDate = .distantPast; chapterLists.removeAll() }
 
-    func popularity(_ id:String)->Int { catalog.first{String($0.id)==id}?.views ?? 0 }
+    func popularityIndex()->[String:Int] { Dictionary(catalog.map{(String($0.id),$0.views ?? 0)},uniquingKeysWith:max) }
     func latestNumber(_ id: String) -> Double? {
         catalog.first { String($0.id) == id }?.lastTrNumber
     }
@@ -469,7 +476,9 @@ final class ManhweliaAPI: ObservableObject {
     func checkSpotlightAccess() async {
         canManageSpotlight = false
         guard user?.role == "founder", user?.id == "1" else { return }
+        let epoch=authEpoch
         if let result: SpotlightCapability = try? await request("/api/admin/spotlight?capability=1") {
+            guard authEpoch==epoch else{return}
             canManageSpotlight = result.allowed && user?.id == "1" && user?.role == "founder"
         }
     }

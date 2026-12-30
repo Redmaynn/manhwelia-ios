@@ -12,6 +12,7 @@ struct SpotlightStudio: View {
     @State private var settings = SpotlightSettings()
     @State private var busy = false
     @State private var message: String?
+    @State private var scope="Tümü"
     @State private var deleteTarget: SpotlightBanner?
     var body: some View {
         List {
@@ -24,14 +25,20 @@ struct SpotlightStudio: View {
                     Button("Değişiklikleri kaydet") { Task { await mutate(.init(revision: config.revision, action: "settings", settings: settings)) } }.disabled(settings == config.settings)
                 }
                 Section(kind=="promo" ? "Duyuru görselleri":"Öne çıkan seriler") {
-                    let filtered=config.items.filter{($0.kind ?? "spotlight")==kind}
+                    Picker("Durum",selection:$scope){
+                        Text("Tümü").tag("Tümü")
+                        Text("Taslak").tag("Taslak")
+                        Text("Planlı").tag("Planlandı")
+                        Text("Canlı").tag("Yayında")
+                    }.pickerStyle(.segmented)
+                    let filtered=config.items.filter{($0.kind ?? "spotlight")==kind && (scope=="Tümü" || status($0).hasPrefix(scope))}
                     if filtered.isEmpty { Text("Henüz banner oluşturulmadı.").foregroundStyle(MWTheme.muted) }
                     ForEach(filtered) { banner in
                         Button { editing = banner } label: {
                             VStack(alignment:.leading,spacing: 10) {
                                 let series = catalog.first { Int($0.id) == banner.seriesId }
                                 RemoteArtwork(url: api.url(banner.image.isEmpty ? series?.bannerUrl ?? series?.coverUrl : banner.image),focusX:banner.focusX,focusY:banner.focusY,zoom:banner.zoom)
-                                    .aspectRatio(2.1,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .aspectRatio(banner.aspect=="21:9" ? 21.0/9.0:16.0/9.0,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:12))
                                 VStack(alignment: .leading) {
                                     Text(banner.title.isEmpty ? series?.title ?? "Seri" : banner.title).font(MWType.card).lineLimit(2)
                                     Text(status(banner)).font(MWType.chapter).foregroundStyle(MWTheme.muted)
@@ -49,6 +56,7 @@ struct SpotlightStudio: View {
                             Button("Sil",role: .destructive) { deleteTarget = banner }
                         }
                     }.onMove { offsets,target in
+                        guard scope=="Tümü" else{return}
                         var group=filtered.map(\.id);group.move(fromOffsets:offsets,toOffset:target);var iterator=group.makeIterator();let ids=config.items.map{($0.kind ?? "spotlight")==kind ? (iterator.next() ?? $0.id):$0.id}
                         Task { await mutate(.init(revision: config.revision, action: "order", ids: ids)) }
                     }
@@ -59,7 +67,7 @@ struct SpotlightStudio: View {
             } else if busy { ProgressView("Studio yükleniyor…") }
         }
         .navigationTitle(kind=="promo" ? "Banner yönetimi":"Spotlight yönetimi").navigationBarTitleDisplayMode(.inline)
-        .toolbar { EditButton() }
+        .toolbar { EditButton().disabled(scope != "Tümü") }
         .scrollContentBackground(.hidden).background(MWTheme.background)
         .disabled(busy)
         .task { await load() }
@@ -144,6 +152,11 @@ private struct SpotlightEditor:View {
                     if let selected{
                         SpotlightSlide(banner:banner,item:selected,interactive:false,localImage:imageBytes.flatMap{UIImage(data:$0)},localLogo:logoBytes.flatMap{UIImage(data:$0)})
                             .frame(maxWidth:wide ? 430:330).frame(height:sourcePreview ? (banner.aspect=="21:9" ? 146:192) : 414).clipShape(RoundedRectangle(cornerRadius:12)).frame(maxWidth:.infinity)
+                    }
+                    HStack {
+                        Button("Ortala"){banner.focusX=0.5;banner.focusY=0.5;banner.zoom=1}
+                        Spacer()
+                        Text("Odak "+Int(banner.focusX*100).formatted()+" / "+Int(banner.focusY*100).formatted()).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                     }
                     Toggle("Geniş telefon önizlemesi",isOn:$wide)
                     Toggle("Yatay kaynak önizlemesi",isOn:$sourcePreview)

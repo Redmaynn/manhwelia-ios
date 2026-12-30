@@ -199,9 +199,13 @@ struct RemoteArtwork: View {
 }
 
 struct ArtworkSkeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var pulse=false
     var body: some View {
         RoundedRectangle(cornerRadius: 10)
             .fill(LinearGradient(colors: [MWTheme.surface, MWTheme.surface.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .opacity(pulse && !reduced ? 0.58:1)
+            .onAppear { if !reduced {withAnimation(.easeInOut(duration:0.95).repeatForever(autoreverses:true)){pulse=true}} }
             .accessibilityLabel("Yükleniyor")
     }
 }

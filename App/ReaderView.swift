@@ -212,7 +212,7 @@ struct ReaderView: View {
                       speed:0,doubleTap:doubleTap,magnification:magnification,zoomChanged:{zoomed=$0},
                       onTap:{showControls.toggle()},onPosition:{_ in},ready:{loadedPages.insert($0)},
                       limit:{if loadedPages.isEmpty{downloadLimited=true}},end:{_ in},footer:nil)
-            .id(page.id)
+            .id(page.id+layout+direction)
     }
 
     private func pagedReader(_ reader: ReaderPayload) -> some View {
@@ -296,6 +296,7 @@ struct ReaderView: View {
             zoomed=false
             scheduleProgress(page: min(images.count,max(1,response.savedProgress?.lastPage ?? 1)),count: images.count)
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        guard !Task.isCancelled else{return}
         loading = false
     }
 
@@ -312,9 +313,9 @@ struct ReaderView: View {
         }.padding(20).frame(maxWidth:.infinity).background(MWTheme.background)
     }
     private func finish(_ reader:ReaderPayload,advance:Bool) async{
-        guard !completing,!complete,loadedPages.contains(images.count) else{return}
+        guard data?.chapter.id==reader.chapter.id,!completing,!complete,loadedPages.contains(images.count) else{return}
         completing=true;defer{completing=false}
-        do{try await api.markCompleted(reader.chapter.id);complete=true;completionMessage=nil;if advance,let next=reader.nextChapter{openChapter(next)}}catch{completionMessage=error.localizedDescription}
+        do{try await api.markCompleted(reader.chapter.id);guard data?.chapter.id==reader.chapter.id else{return};complete=true;completionMessage=nil;if advance,let next=reader.nextChapter{openChapter(next)}}catch{completionMessage=error.localizedDescription}
     }
 
     private func scheduleProgress(page: Int, count: Int) {

@@ -44,6 +44,7 @@ struct ChapterCanvas: UIViewRepresentable {
     private var timer:Timer?
     private var lastSize=CGSize.zero
     private var changing=false, dirty=false, disposed=false, atEnd=false
+    private var wasZoomed=false
     private var lastPage:Int
     private var lastWrite:TimeInterval=0
     private var pending:(Int,CGFloat)?
@@ -51,6 +52,7 @@ struct ChapterCanvas: UIViewRepresentable {
     init(_ c:ChapterCanvas){
         config=c;lastPage=c.page
         super.init(frame:.zero)
+        accessibilityIdentifier="chapter-viewport"
         delegate=self;contentInsetAdjustmentBehavior = .never
         minimumZoomScale=1;maximumZoomScale=4;bouncesZoom=false
         showsHorizontalScrollIndicator=false;alwaysBounceHorizontal=false
@@ -69,6 +71,7 @@ struct ChapterCanvas: UIViewRepresentable {
             let ratio=saved?.count == 2 && saved?.first == Double(c.page) ? saved?[1] ?? 0 : 0
             pending=(max(0,c.page-1),CGFloat(ratio))
         }
+        pinchGestureRecognizer?.addTarget(self,action:#selector(watchPinch(_:)))
         update(c)
     }
     required init?(coder:NSCoder){fatalError()}
@@ -96,6 +99,14 @@ struct ChapterCanvas: UIViewRepresentable {
         contentOffset.y=min(max(0,contentSize.height-bounds.height),contentOffset.y+CGFloat(10+config.speed*12)/30)
     }
     func viewForZooming(in scrollView:UIScrollView)->UIView? {canvas}
+    @objc private func watchPinch(_ gesture:UIPinchGestureRecognizer){
+        if gesture.state == .cancelled || gesture.state == .failed || gesture.state == .ended {
+            DispatchQueue.main.async{[weak self] in
+                guard let self,!self.disposed,!self.isZooming else{return}
+                self.settle()
+            }
+        }
+    }
     @objc private func toggle(){config.onTap()}
     @objc private func zoomTap(_ tap:UITapGestureRecognizer){
         let animate = !UIAccessibility.isReduceMotionEnabled
@@ -143,7 +154,7 @@ struct ChapterCanvas: UIViewRepresentable {
             return rect
         }
         if let host=footer {
-            let h=max(232,host.sizeThatFits(in:CGSize(width:w,height:2000)).height)
+            let h=max(274,host.sizeThatFits(in:CGSize(width:w,height:2000)).height)
             host.view.frame=CGRect(x:0,y:y,width:w,height:h);y+=h
         }
         canvas.bounds=CGRect(x:0,y:0,width:w,height:max(y,bounds.height))
@@ -157,7 +168,7 @@ struct ChapterCanvas: UIViewRepresentable {
         changing=false;refresh()
     }
     func scrollViewDidScroll(_ scrollView:UIScrollView){refresh()}
-    func scrollViewDidZoom(_ scrollView:UIScrollView){refresh();config.zoomChanged(zoomScale>1)}
+    func scrollViewDidZoom(_ scrollView:UIScrollView){refresh();if wasZoomed != (zoomScale>1){wasZoomed=zoomScale>1;config.zoomChanged(wasZoomed)}}
     private func refresh(){
         guard !changing,!disposed,!frames.isEmpty else{return}
         let visible=convert(bounds,to:canvas)

@@ -5,8 +5,8 @@ import CoreText
 
 final class TypographyTests: XCTestCase {
     @MainActor func testTurkishGlyphs() throws {
-        for weight in ["Regular","Medium","SemiBold","Bold"] {
-            let font = try XCTUnwrap(UIFont(name:"Inter-" + weight,size:14))
+        for name in ["Inter-Regular","Inter-Medium","Inter-SemiBold","Inter-Bold","Manrope-SemiBold","Manrope-Bold"] {
+            let font = try XCTUnwrap(UIFont(name:name,size:14))
             let chars = Array("çğıİöşüÇĞIÖŞÜ".utf16)
             var glyphs = [CGGlyph](repeating:0,count:chars.count)
             XCTAssertTrue(CTFontGetGlyphsForCharacters(font as CTFont,chars,&glyphs,chars.count))
