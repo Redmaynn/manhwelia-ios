@@ -106,13 +106,17 @@ final class ArtworkCache {
         return image
     }
 
+    nonisolated private static func pixelBound(_ source:CGImageSource)->Int{
+        guard let p=CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],let w=p[kCGImagePropertyPixelWidth] as? Double,let h=p[kCGImagePropertyPixelHeight] as? Double,w>0,h>0 else{return 4096}
+        return Int(min(16384,max(w,h)*min(1,sqrt(8000000/(w*h)))))
+    }
     nonisolated private static func decode(_ data: Data, thumbnail: Bool) throws -> UIImage {
         let image: UIImage?
-        if thumbnail, let source = CGImageSourceCreateWithData(data as CFData, nil),
+        if let source = CGImageSourceCreateWithData(data as CFData, nil),
            let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 1200
+                kCGImageSourceThumbnailMaxPixelSize: thumbnail ? 1200 : Self.pixelBound(source)
            ] as CFDictionary) {
             image = UIImage(cgImage: decoded)
         } else { image = UIImage(data: data) }

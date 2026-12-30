@@ -86,7 +86,7 @@ struct HomeSection:Codable,Identifiable,Equatable {
         if !title.isEmpty{return title}
         switch key{case "spotlight":return "Spotlight";case "promotions":return "Duyurular";case "continue":return "Okumaya devam et";case "new":return "Yeni eklenenler";case "updates":return "Son güncellenenler";case "weekly":return "Haftanın popülerleri";case "recommendations":return "Sana özel";case "popular":return "Popüler seriler";case "editor":return "Editörün seçtikleri";default:return "Koleksiyon"}
     }
-    static var defaults:[Self]{["spotlight","promotions","continue","new","updates","weekly","recommendations","popular","editor"].map{Self(key:$0)}}
+    static var defaults:[Self]{["spotlight","promotions","continue","updates","popular","new","editor","weekly","recommendations"].map{Self(key:$0)}}
 }
 struct StudioDashboardData:Decodable{
     let seriesCount:Int

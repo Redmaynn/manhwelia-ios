@@ -29,13 +29,13 @@ struct AuthenticationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             masthead.id("auth-hero")
-            Text(registering ? "Aramıza katıl" : "Kaldığın yerden devam et")
+            Text(registering ? "Aramıza katıl" : "Hikâyene devam et")
                 .font(MWType.screen).fixedSize(horizontal:false,vertical:true)
-            Text(registering ? "Favorilerini tek bir yerde topla." : "Favorilerine ve okuma geçmişine ulaş.")
+            Text(registering ? "Favorilerini tek bir yerde topla." : "Favorilerin ve kaldığın bölümler seni bekliyor.")
                 .font(MWType.body).foregroundStyle(MWTheme.muted).padding(.top,-8)
             fields.disabled(busy)
             if let message {
-                Text(message).font(MWType.secondary).foregroundStyle(Color(red:1,green:0.68,blue:0.65))
+                Text(message).font(MWType.secondary).foregroundStyle(MWTheme.danger)
                     .fixedSize(horizontal:false,vertical:true)
             }
             Button(action: submit) {
@@ -43,7 +43,7 @@ struct AuthenticationView: View {
                     if busy { ProgressView().tint(.white) }
                     Text(busy ? "Lütfen bekle…" : registering ? "Hesap oluştur" : secondFactor ? "Kodu doğrula" : "Giriş yap")
                     if !busy { Image(systemName:"arrow.right").accessibilityHidden(true) }
-                }.font(MWType.button).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:48)
+                }.font(MWType.button).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:50)
                     .background(MWTheme.accent, in:RoundedRectangle(cornerRadius:11))
             }.id("auth-submit").buttonStyle(AuthPress()).disabled(busy || !ready).opacity(ready || busy ? 1 : 0.72)
             HStack(spacing:6) {
@@ -87,19 +87,19 @@ struct AuthenticationView: View {
             ZStack(alignment:.bottomLeading) {
                 Color.clear.overlay {
                     if covers.count >= 3 {
-                        HStack(spacing:5) {
+                        HStack(spacing:10) {
                             ForEach(covers.indices,id:\.self) { i in
                                 Image(uiImage:covers[i]).resizable().scaledToFill()
                                     .frame(width:max(115,geo.size.width * 1.27 / CGFloat(covers.count)),height:geo.size.height+86)
-                                    .clipped().offset(y:i.isMultiple(of:2) ? -12 : 12)
+                                    .clipShape(RoundedRectangle(cornerRadius:14)).offset(y:i.isMultiple(of:2) ? -26 : 8)
                             }
-                        }.rotationEffect(.degrees(-9))
+                        }.rotationEffect(.degrees(-13))
                     } else { Image("HomeArtwork").resizable().scaledToFill() }
                 }.clipped().accessibilityHidden(true)
-                LinearGradient(colors:[.black.opacity(0.12),.black.opacity(0.24),MWTheme.background],startPoint:.top,endPoint:.bottom)
-                Brand().padding(.leading,20).padding(.bottom,12)
+                LinearGradient(colors:[MWTheme.deep.opacity(0.12),MWTheme.soft.opacity(0.32),MWTheme.background.opacity(0.94),MWTheme.background],startPoint:.top,endPoint:.bottom)
+                Brand().padding(.leading,20).padding(.bottom,6)
             }
-        }.frame(height:focus == nil ? 178 : 76).padding(.horizontal,-20).padding(.top,-20)
+        }.frame(height:focus == nil ? 186 : 58).padding(.horizontal,-20).padding(.top,-20)
     }
 
     private func row<Content:View>(_ id: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {
@@ -108,9 +108,9 @@ struct AuthenticationView: View {
                 .accessibilityHidden(true)
             content()
         }.font(MWType.body).textInputAutocapitalization(.never).autocorrectionDisabled()
-            .padding(.horizontal,12).frame(minHeight:50)
-            .background(MWTheme.surface,in:RoundedRectangle(cornerRadius:10))
-            .overlay { RoundedRectangle(cornerRadius:10).stroke(focus == id ? MWTheme.purple : Color.white.opacity(0.11),lineWidth:1) }
+            .padding(.horizontal,12).frame(minHeight:52)
+            .background(focus == id ? MWTheme.raised:MWTheme.surface,in:RoundedRectangle(cornerRadius:13))
+            .overlay { RoundedRectangle(cornerRadius:13).stroke(focus == id ? MWTheme.purple : MWTheme.border,lineWidth:1) }
     }
 
     private func secret(_ id:Field, _ label:String, _ value:Binding<String>, _ reveal:Binding<Bool>) -> some View {

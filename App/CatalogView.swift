@@ -27,6 +27,8 @@ struct CatalogView: View {
             (term.isEmpty || ([item.title] + item.topics).contains { $0.range(of: term, options: [.caseInsensitive,.diacriticInsensitive], locale: Locale(identifier: "tr_TR")) != nil })
         }
         if order == "A–Z" { list.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending } }
+        if order == "Popüler" { list.sort{api.popularity($0.id)>api.popularity($1.id)} }
+        if order == "Güncel" { list.sort{(api.latestDate($0.id) ?? "") > (api.latestDate($1.id) ?? "")} }
         if order == "Yeni" { list.sort { (Int($0.id) ?? 0) > (Int($1.id) ?? 0) } }
         if order == "Puan" { list.sort { ($0.ratingAvg ?? -1) > ($1.ratingAvg ?? -1) } }
         return list
@@ -53,7 +55,7 @@ struct CatalogView: View {
                     if !matches.isEmpty {
                         Button { surprise = matches.randomElement() } label: {
                             Label("Şansımı dene", systemImage: "dice.fill").font(MWType.chapter).padding(11)
-                                .background(MWTheme.accent,in: Capsule())
+                                .foregroundStyle(MWTheme.lavender).background(MWTheme.raised,in: Capsule())
                         }.buttonStyle(.plain)
                     }
                 }
@@ -67,7 +69,7 @@ struct CatalogView: View {
                         searchFocused = false
                     }
                     if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Aramayı temizle") }
-                }.padding(10).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+                }.padding(.horizontal,14).frame(minHeight:48).background(MWTheme.soft,in:RoundedRectangle(cornerRadius:14)).overlay{RoundedRectangle(cornerRadius:14).stroke(searchFocused ? MWTheme.purple:MWTheme.border)}
                 if query.isEmpty && !searchHistory.isEmpty {
                     HStack { Text("Son aramalar").font(MWType.chapter).foregroundStyle(MWTheme.muted); Spacer(); Button("Temizle") { searchHistoryData = "" }.font(MWType.chapter) }
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -84,8 +86,8 @@ struct CatalogView: View {
                             Button { genre = topic } label: {
                                 Text(topic.isEmpty ? "Tümü" : topic).font(MWType.button)
                                     .padding(.horizontal,14).padding(.vertical,10)
-                                    .foregroundStyle(genre == topic ? MWTheme.background : Color.white)
-                                    .background(genre == topic ? MWTheme.mint : MWTheme.surface, in: Capsule())
+                                    .foregroundStyle(genre == topic ? MWTheme.ink : MWTheme.muted)
+                                    .background(genre == topic ? MWTheme.deep : MWTheme.surface, in: RoundedRectangle(cornerRadius:10))
                             }.buttonStyle(.plain)
                         }
                     }
@@ -114,7 +116,7 @@ struct CatalogView: View {
                     }.frame(maxWidth: .infinity).padding(.vertical, 24)
                     Button("Filtreleri temizle") { genre = ""; status = ""; type = ""; query = "" }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 96 : 138),spacing: 12,alignment: .top)], spacing: 20) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 88 : 132),spacing: 12,alignment: .top)], spacing: 20) {
                     ForEach(matches.prefix(visibleCount)) { item in
                         NavigationLink(value: item) { PosterTile(item: item) }.buttonStyle(.plain)
                             .accessibilityIdentifier("catalog-series-\(item.id)")
@@ -136,7 +138,11 @@ struct CatalogView: View {
                 Form {
                     Section("Gösterim") {
                         Picker("Sıralama",selection: $order) {
-                            ForEach(["Güncel","Yeni","A–Z","Puan"],id: \.self) { Text($0) }
+                            ForEach(["Güncel","Popüler","Yeni","A–Z","Puan"],id: \.self) { Text($0) }
+                        }
+                        Picker("Tür",selection:$genre){
+                            Text("Tümü").tag("")
+                            ForEach(Set(items.flatMap(.topics)).sorted(),id:.self){Text($0).tag($0)}
                         }
                         Picker("Yayın durumu",selection: $status) {
                             Text("Tüm durumlar").tag("")

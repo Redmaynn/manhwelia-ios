@@ -81,18 +81,18 @@ struct SavedLibraryView: View {
                         }
                     }
                 } else if grid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 170 : 112), spacing: 12, alignment: .top)], spacing: 20) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 145 : 110), spacing: 12, alignment: .top)], spacing: 20) {
                         ForEach(rows) { row in cell(row, list: false) }
                     }
                 } else {
-                    ForEach(rows) { row in cell(row, list: true); Divider() }
+                    ForEach(rows) { row in HStack { cell(row, list:true); if let h=row.recent { NavigationLink{ReaderView(series:row.card,chapter:h.libraryChapter)}label:{Image(systemName:"play.circle.fill").font(MWType.screen).frame(width:44,height:44)}.accessibilityLabel("Devam et") } }; Divider() }
                 }
             }.padding(MWTheme.gutter)
         }
         .scrollDismissesKeyboard(.immediately)
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Kütüphane").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement:.principal) { Brand() } }
+        .toolbar { ToolbarItem(placement:.principal) { Label("Kütüphane",systemImage:"books.vertical.fill").font(MWType.card).foregroundStyle(MWTheme.lavender) } }
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .task(id: api.user?.id) { await load() }
         .onAppear { history = api.localHistory() }
@@ -111,16 +111,16 @@ struct SavedLibraryView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Kütüphanem").font(MWType.large).tracking(-0.4)
+                Text("Kitaplığım").font(MWType.large).tracking(-0.8)
                 Spacer()
             }
-            Text("\(api.favoriteIDs.count) favori · Geçmişte \(Set(history.map(\.seriesId)).count) seri")
+            Text("\(entries.count) seri   ·   \(api.favoriteIDs.count) favori   ·   \(entries.filter{$0.newer}.count) güncelleme")
                 .font(MWType.body).foregroundStyle(MWTheme.muted)
             HStack {
                 Image(systemName: "magnifyingglass")
                 TextField("Kütüphanede ara", text: $search)
                 if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Temizle") }
-            }.padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 8))
+            }.padding(.horizontal,14).frame(minHeight:46).background(MWTheme.soft, in: RoundedRectangle(cornerRadius: 13))
         }
     }
 
@@ -129,7 +129,7 @@ struct SavedLibraryView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(categories,id: \.self) { name in
-                        Button { selection = name } label: {
+                        Button { withAnimation(reduced ? nil:MWTheme.motion){selection = name} } label: {
                             Text(name).font(MWType.button).foregroundStyle(name == selection ? .white : MWTheme.muted)
                                 .frame(minHeight: 44).overlay(alignment: .bottom) {
                                     if name == selection { Capsule().fill(MWTheme.purple).frame(height: 3) }
@@ -205,15 +205,15 @@ struct SavedLibraryView: View {
         if let h = row.recent {
             NavigationLink { ReaderView(series: row.card, chapter: h.libraryChapter) } label: {
                 HStack(spacing: 12) {
-                    CoverView(path: row.card.coverUrl, width: featured ? 84 : 52)
+                    CoverView(path: row.card.coverUrl, width: featured ? 64 : 52)
                     VStack(alignment: .leading, spacing: 8) {
                         if featured { Text("Okumaya devam et").font(MWType.chapter) .tracking(0.2).foregroundStyle(MWTheme.purple) }
                         Text(row.card.title).font(MWType.card).lineLimit(2)
                         Text("Bölüm \(h.chapterNumber.formatted()) · Sayfa \(max(1,api.progress(for:h.chapterId)))")
                             .font(MWType.chapter).foregroundStyle(MWTheme.muted)
-                        ProgressView(value: row.fraction).tint(MWTheme.mint)
+                        ProgressView(value: row.fraction).tint(MWTheme.purple)
                     }
-                    Image(systemName: "play.circle.fill").font(MWType.screen)
+                    Spacer(minLength:0); Image(systemName: "play.circle.fill").font(MWType.screen).foregroundStyle(MWTheme.lavender)
                 }.multilineTextAlignment(.leading).padding(featured ? 12 : 0)
                     .background(featured ? MWTheme.raised : Color.clear, in: RoundedRectangle(cornerRadius: 12))
             }.buttonStyle(.plain).contextMenu { actions(row) }
@@ -222,14 +222,18 @@ struct SavedLibraryView: View {
 
     private var empty: some View {
         VStack(spacing: 12) {
-            HStack(alignment: .bottom,spacing: 4) {
-                ForEach(0..<5,id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 3).fill([MWTheme.purple,MWTheme.mint,MWTheme.gold,Color.indigo,MWTheme.purple][i])
-                        .frame(width: 14,height: [54,68,48,58,66][i])
-                        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.7)).frame(height: 3).padding(.top,8) }
-                        .rotationEffect(.degrees(i == 4 ? 18 : 0), anchor: .bottom)
-                }
-            }.padding(.horizontal,32).padding(.bottom,3).overlay(alignment:.bottom) { Capsule().fill(MWTheme.muted).frame(height: 3) }
+            ZStack {
+                Circle().fill(RadialGradient(colors:[MWTheme.primary.opacity(0.29),.clear],center:.center,startRadius:5,endRadius:90)).frame(width:180,height:180)
+                HStack(alignment:.bottom,spacing:4){
+                    ForEach(0..<4,id:.self){i in
+                        RoundedRectangle(cornerRadius:4).fill([MWTheme.primary,MWTheme.lavender,MWTheme.deep,MWTheme.purple][i])
+                            .frame(width:17,height:CGFloat([62,80,66,74][i]))
+                            .overlay{VStack{Capsule().frame(height:2);Spacer();Image(systemName:i==1 ? "moon.fill":"sparkle").font(MWType.chapter);Spacer();Capsule().frame(height:3)}.padding(.vertical,8).padding(.horizontal,3).foregroundStyle(MWTheme.soft)}
+                            .rotationEffect(.degrees(i==3 ? 18:0),anchor:.bottom)
+                    }
+                }.padding(.horizontal,28).padding(.bottom,4).overlay(alignment:.bottom){Capsule().fill(MWTheme.lavender).frame(height:4)}
+                Image(systemName:"sparkles").foregroundStyle(MWTheme.gold).offset(x:60,y:-48)
+            }.frame(height:138).accessibilityHidden(true)
             Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Kütüphanen henüz boş" : "Sonuç bulunamadı").font(MWType.card)
             Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Sevdiğin serileri kaydet, kaldığın yerden devam et." : "Aramanı veya filtreleri değiştir.").font(MWType.body).foregroundStyle(MWTheme.muted)
             NavigationLink { CatalogView() } label: { Label("Serileri keşfet", systemImage: "safari").padding(12).background(MWTheme.accent,in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)

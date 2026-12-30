@@ -5,6 +5,7 @@ struct AccountView: View {
     var onGuest: () -> Void = {}
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var success: String?
+    @AppStorage("mw-data-saver") private var saver=false
     @State private var cacheCleared = false
     @State private var showReadingSettings = false
     @AppStorage("mw_reader_layout") private var readerLayout = "vertical"
@@ -25,21 +26,29 @@ struct AccountView: View {
                         Label(success, systemImage: "checkmark.circle.fill").foregroundStyle(MWTheme.mint)
                             .task { try? await Task.sleep(nanoseconds: 3_000_000_000); self.success = nil }
                     }
-                    if let banner = user.bannerUrl, let url = api.url(banner) {
-                        RemoteArtwork(url: url).frame(height: 108).clipShape(RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment:.leading,spacing:12){
+                        ZStack(alignment:.bottomLeading){
+                            MWTheme.accent
+                            if let banner=user.bannerUrl { RemoteArtwork(url:api.url(banner)) }
+                            LinearGradient(colors:[.clear,MWTheme.soft.opacity(0.94)],startPoint:.top,endPoint:.bottom)
+                            HStack(spacing:12){
+                                Group{
+                                    if let avatar=user.avatarUrl{RemoteArtwork(url:api.url(avatar))}
+                                    else{Image(systemName:"person.fill").font(MWType.screen).frame(maxWidth:.infinity,maxHeight:.infinity).background(MWTheme.raised)}
+                                }.frame(width:60,height:60).clipShape(Circle()).overlay{Circle().stroke(MWTheme.lavender,lineWidth:2)}
+                                VStack(alignment:.leading,spacing:4){
+                                    Text(user.displayName ?? user.username ?? "Okuyucu").font(MWType.section).lineLimit(2)
+                                    Text("@"+(user.username ?? "okuyucu")).font(MWType.secondary)
+                                    if let role=user.role{Text(role).font(MWType.chapter).foregroundStyle(MWTheme.lavender)}
+                                }
+                            }.padding(16)
+                        }.frame(height:164).clipShape(RoundedRectangle(cornerRadius:18))
+                        HStack{
+                            Label("\(api.favoriteIDs.count) favori",systemImage:"bookmark.fill")
+                            Spacer()
+                            Label("\(Set(api.localHistory().map(\.seriesId)).count) seri",systemImage:"book.fill")
+                        }.font(MWType.button).foregroundStyle(MWTheme.lavender)
                     }
-                    if let avatar = user.avatarUrl {
-                        RemoteArtwork(url: api.url(avatar)).frame(width: 86,height: 86).clipShape(Circle())
-                    }
-                    Text(user.displayName ?? user.username ?? "Manhwelia okuyucusu").font(MWType.screen)
-                    Text("@\(user.username ?? "okuyucu")").foregroundStyle(MWTheme.muted)
-                    if let role = user.role { Text(role).font(MWType.chapter).foregroundStyle(MWTheme.purple) }
-                    HStack(spacing:16) {
-                        Label("\(api.favoriteIDs.count) favori",systemImage:"bookmark.fill")
-                        Label("\(api.localHistory().count) seri",systemImage:"book.fill")
-                    }.font(MWType.button).foregroundStyle(MWTheme.muted)
-                    Button(role: .destructive) { Task { await api.logout() } } label: { Label("Oturumu kapat", systemImage: "rectangle.portrait.and.arrow.right") }
-                        .buttonStyle(.bordered).tint(.red)
                     NavigationLink { ProfileEditView() } label: { Label("Profil bilgilerini düzenle", systemImage: "person.crop.circle.badge.checkmark").frame(maxWidth: .infinity, alignment: .leading) }
                         .buttonStyle(.bordered).tint(MWTheme.purple)
                 } else {
@@ -55,7 +64,7 @@ struct AccountView: View {
                     }.buttonStyle(.plain)
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Uygulama ayarları").font(MWType.section)
+                    ShelfHeading("Görünüm ve okuma")
                     Picker("Vurgu rengi",selection:$accent) {
                         ForEach(["Mor","Nane","Altın"],id:\.self) { Text($0) }
                     }.pickerStyle(.segmented)
@@ -68,6 +77,8 @@ struct AccountView: View {
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
+                    ShelfHeading("Veri ve depolama")
+                    Toggle("Yalnızca görünen sayfaları yükle",isOn:$saver).tint(MWTheme.deep)
                     Button {
                         ArtworkCache.shared.clearPublicCache()
                         cacheCleared = true
@@ -81,6 +92,7 @@ struct AccountView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered).tint(MWTheme.purple)
+                if api.user != nil { Button(role:.destructive){Task{await api.logout()}}label:{Label("Oturumu kapat",systemImage:"rectangle.portrait.and.arrow.right")}.foregroundStyle(MWTheme.danger) }
                 HStack(spacing: 18) {
                     Link("Gizlilik", destination: URL(string: "https://manhwelia.com/legal#privacy")!)
                     Link("Kullanım koşulları", destination: URL(string: "https://manhwelia.com/legal#terms")!)

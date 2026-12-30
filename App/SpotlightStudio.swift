@@ -140,10 +140,10 @@ private struct SpotlightEditor:View {
     var body:some View{
         NavigationStack {
             Form {
-                Section("Canlı önizleme"){
+                Section { ShelfHeading("Canlı önizleme")
                     if let selected{
                         SpotlightSlide(banner:banner,item:selected,interactive:false,localImage:imageBytes.flatMap{UIImage(data:$0)},localLogo:logoBytes.flatMap{UIImage(data:$0)})
-                            .frame(maxWidth:wide ? 430:330).frame(height:sourcePreview ? (banner.aspect=="21:9" ? 146:192) : 372).clipShape(RoundedRectangle(cornerRadius:12)).frame(maxWidth:.infinity)
+                            .frame(maxWidth:wide ? 430:330).frame(height:sourcePreview ? (banner.aspect=="21:9" ? 146:192) : 414).clipShape(RoundedRectangle(cornerRadius:12)).frame(maxWidth:.infinity)
                     }
                     Toggle("Geniş telefon önizlemesi",isOn:$wide)
                     Toggle("Yatay kaynak önizlemesi",isOn:$sourcePreview)

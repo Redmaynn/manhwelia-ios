@@ -209,6 +209,7 @@ final class ManhweliaAPI: ObservableObject {
 
     func refreshCatalog() { catalogDate = .distantPast; chapterLists.removeAll() }
 
+    func popularity(_ id:String)->Int { catalog.first{String($0.id)==id}?.views ?? 0 }
     func latestNumber(_ id: String) -> Double? {
         catalog.first { String($0.id) == id }?.lastTrNumber
     }

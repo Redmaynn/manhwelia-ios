@@ -29,17 +29,19 @@ struct Brand: View {
 }
 
 struct SaveButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @EnvironmentObject private var api: ManhweliaAPI
     let item: SeriesCard
     var body: some View {
         let saved = api.favoriteIDs.contains(item.id)
         Button {
+            UISelectionFeedbackGenerator().selectionChanged()
             api.toggleLocalFavorite(item.id)
         } label: {
             Image(systemName: saved ? "bookmark.fill" : "bookmark")
-                .font(MWType.card).foregroundStyle(saved ? MWTheme.mint : Color.white)
+                .font(MWType.card).foregroundStyle(saved ? MWTheme.lavender : Color.white)
                 .frame(width: 44,height: 44).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-        }.animation(MWTheme.motion,value:saved).buttonStyle(.plain).disabled(api.pendingFavoriteIDs.contains(item.id)).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
+        }.animation(reduced ? nil:MWTheme.motion,value:saved).buttonStyle(PressFeedback()).disabled(api.pendingFavoriteIDs.contains(item.id)).accessibilityLabel(saved ? "Kütüphaneden çıkar" : "Kütüphaneye ekle")
     }
 }
 
@@ -52,7 +54,7 @@ struct PosterTile: View {
                 .overlay(alignment: .bottomLeading) {
                     if let rating = item.ratingAvg {
                         Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
-                            .font(MWType.chapter).foregroundStyle(.white)
+                            .font(MWType.chapter).foregroundStyle(MWTheme.gold)
                             .padding(6).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 6)).padding(6)
                     }
                 }
@@ -102,7 +104,7 @@ struct Showcase: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .simultaneousGesture(TapGesture().onEnded { paused = true })
-            .frame(height: vertical == .compact ? 252 : (horizontal == .regular ? 440 : 372))
+            .frame(height: vertical == .compact ? 252 : (horizontal == .regular ? 480 : 414))
 
             if items.count > 1 {
                 HStack(spacing: 6) {
@@ -166,15 +168,21 @@ struct SpotlightSlide: View {
     var body: some View {
         GeometryReader { geo in
             let compact = geo.size.height < 280
+            let artHeight = compact ? geo.size.height : geo.size.height * 0.76
             ZStack(alignment: .bottom) {
+                MWTheme.background
+                Group {
                 if let localImage {
                     SpotlightCrop(image: localImage, focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 } else {
                     RemoteArtwork(url: imageURL, fallback: api.url(item.coverUrl), focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 }
-                LinearGradient(colors: [Color.black.opacity(banner.shade), Color.black.opacity(banner.shade * 0.7), .clear], startPoint: gradientStart, endPoint: gradientEnd)
-                LinearGradient(colors: [.clear,.black.opacity(0.10),MWTheme.background.opacity(0.88)], startPoint:.top,endPoint:.bottom)
-                VStack(alignment: alignment, spacing: compact ? 5 : 7) {
+                }.frame(width:geo.size.width,height:artHeight).clipped()
+                    .mask(LinearGradient(stops:[.init(color:.white,location:0.58),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom))
+                    .frame(height:geo.size.height,alignment:.top)
+                LinearGradient(colors: [MWTheme.background.opacity(banner.shade), MWTheme.soft.opacity(banner.shade * 0.35), .clear], startPoint: gradientStart, endPoint: gradientEnd)
+                LinearGradient(colors: [.clear,.clear,MWTheme.background.opacity(0.95)], startPoint:.top,endPoint:.bottom)
+                VStack(alignment: alignment, spacing: compact ? 4 : 8) {
                     if !banner.tag.isEmpty {
                         Text(banner.tag).font(MWType.chapter).tracking(0.3)
                             .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.52), in: Capsule())
@@ -185,7 +193,7 @@ struct SpotlightSlide: View {
                         RemoteArtwork(url: api.url(banner.logo), fit: true).frame(width: 150, height: 36)
                     }
                     Text(title).font(MWType.spotlight(compact ? min(25, banner.titleSize) : banner.titleSize))
-                        .foregroundStyle(Color.spotlightHex(banner.titleColor)).lineLimit(2).minimumScaleFactor(0.74)
+                        .tracking(-0.65).shadow(color:.black.opacity(0.6),radius:5,y:2).foregroundStyle(Color.spotlightHex(banner.titleColor)).lineLimit(2).minimumScaleFactor(0.74)
                         .multilineTextAlignment(textAlignment)
                     HStack(spacing: 7) {
                         if banner.showRating, let rating = item.ratingAvg {
@@ -199,7 +207,7 @@ struct SpotlightSlide: View {
                         Text(item.topics.prefix(3).joined(separator: " · ")).font(MWType.chapter).lineLimit(1)
                     }
                     if banner.showDescription && !compact && !description.isEmpty {
-                        Text(description).font(MWType.secondary).lineLimit(2).multilineTextAlignment(textAlignment)
+                        Text(description).font(MWType.secondary).foregroundStyle(MWTheme.lavender).lineSpacing(2).lineLimit(2).multilineTextAlignment(textAlignment)
                     }
                     HStack(spacing: 7) {
                         if interactive {
@@ -222,7 +230,7 @@ struct SpotlightSlide: View {
     }
     private var primary: some View {
         Label(banner.buttonText, systemImage: "play.fill").font(MWType.button).lineLimit(1).minimumScaleFactor(0.72)
-            .padding(.horizontal,16).frame(height: 44)
+            .padding(.horizontal,16).frame(maxWidth:banner.buttonPosition == "leading" ? .infinity:nil,minHeight:46)
             .background(Color.spotlightHex(banner.accent, fallback: MWTheme.purple), in: RoundedRectangle(cornerRadius: 9))
     }
     private var detailLabel: some View {

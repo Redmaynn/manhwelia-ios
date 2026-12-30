@@ -25,7 +25,7 @@ struct ReaderView: View {
     @State private var showComments = false
     @State private var showSettings = false
     @State private var showChapters = false
-    @State private var restoring = false
+    @State private var zoomed=false
     @AppStorage("mw_reading_dim") private var dim = 0.0
     @State private var previewPage: Double?
     @State private var jumpID = UUID()
@@ -34,7 +34,8 @@ struct ReaderView: View {
     @State private var appliedAccountSettings = false
     @AppStorage("mw-reader-keep-awake") private var keepAwake=true
     @AppStorage("mw-reader-auto-next") private var autoNext=false
-    @AppStorage("mw-reader-zoom") private var zoom=1.0
+    @AppStorage("mw-double-zoom") private var magnification=2.5
+    @AppStorage("mw-double-tap") private var doubleTap=true
     @State private var sortAscending=true
     @State private var loadedPages=Set<Int>()
     @State private var complete=false
@@ -57,7 +58,7 @@ struct ReaderView: View {
                     Image(systemName:"hourglass").font(MWType.large).foregroundStyle(MWTheme.gold)
                     Text("Görsel indirme sınırına ulaşıldı").font(MWType.card)
                     Text("Bölüm geçici olarak yüklenemiyor. Daha sonra tekrar dene.").font(MWType.body).foregroundStyle(MWTheme.muted)
-                    Button("Tekrar dene") { restoring = layout == "vertical"; downloadLimited = false }.buttonStyle(.bordered)
+                    Button("Tekrar dene") { downloadLimited = false }.buttonStyle(.bordered)
                     Button("Geri dön") { dismiss() }
                 }.multilineTextAlignment(.center).padding(24).frame(maxWidth:.infinity,maxHeight:.infinity).background(MWTheme.background)
             } else if let data {
@@ -142,12 +143,14 @@ struct ReaderView: View {
         .task(id: activeSlug) { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) }
         .task(id:"\(keepAwake)-\(phase)"){UIApplication.shared.isIdleTimerDisabled=keepAwake && phase == .active}
         .onDisappear{UIApplication.shared.isIdleTimerDisabled=false}
-        .task(id: "\(data?.chapter.id ?? "")-\(currentPage)") {
-            guard data != nil, !restoring else { return }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            guard !Task.isCancelled else { return }
-            let nearby = images.filter { $0.pageOrder > currentPage && $0.pageOrder <= currentPage + 2 }.compactMap { api.url($0.url) }
-            await ArtworkCache.shared.prefetchPublicPages(nearby)
+        .onChange(of:layout){_ in zoomed=false;jumpID=UUID()}
+        .onChange(of:direction){_ in zoomed=false}
+        .onChange(of:loadedPages){_ in checkEnd()}
+    }
+
+    private func checkEnd(){
+        if let reader=data,autoNext,endVisible,loadedPages.contains(images.count),!complete,!completing {
+            Task{await finish(reader,advance:true)}
         }
     }
 
@@ -187,53 +190,29 @@ struct ReaderView: View {
 
     private func jump(to page: Int) {
         guard !images.isEmpty else { return }
-        restoring = layout == "vertical"
+        zoomed=false
         scheduleProgress(page: min(images.count, max(1, page)), count: images.count)
         jumpID = UUID()
     }
 
-    @ViewBuilder
-    private func verticalReader(_ reader: ReaderPayload) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: CGFloat(pageGap)) {
-                    ForEach(images) { page in
-                        ReaderImage(url: api.url(page.url), page: page.pageOrder, active: abs(page.pageOrder - currentPage) <= 2,zoom:zoom, onLimit:{ if data?.chapter.id == reader.chapter.id && loadedPages.isEmpty { downloadLimited = true } }) {loadedPages.insert(page.pageOrder)}
-                            .id(page.id)
-                            .background(GeometryReader { box in
-                                Color.clear.preference(key: PageFrames.self, value: [page.pageOrder: box.frame(in: .named("reading"))])
-                            })
-                    }
-                    chapterEnd(reader).background(GeometryReader{box in Color.clear.preference(key:ReaderEndFrame.self,value:box.frame(in:.named("reading")))})
-                }
-                .padding(.bottom, 12)
-                .background(ReadingAutoScroller(enabled:autoScroll && phase == .active && !restoring && !showSettings && !showComments && !showChapters && !endVisible,speed:autoScrollSpeed).frame(width:0,height:0))
-            }
-            .coordinateSpace(name: "reading")
-            .onPreferenceChange(PageFrames.self) { frames in
-                guard !restoring, let visible = frames.filter({ $0.value.maxY > 30 && $0.value.minY <= 30 }).keys.min() ?? frames.filter({ $0.value.minY >= 0 }).min(by: { $0.value.minY < $1.value.minY })?.key,
-                      visible != currentPage else { return }
-                scheduleProgress(page: visible, count: images.count)
-            }
-            .onPreferenceChange(ReaderEndFrame.self){frame in
-                endVisible=frame.minY<UIScreen.main.bounds.height && frame.maxY>0
-                if autoNext && endVisible && currentPage==images.count && loadedPages.contains(images.count) && !completing && !complete {Task{await finish(reader,advance:true)}}
-            }
-            .onTapGesture(count:2){zoom=zoom>1 ? 1:1.6}
-            .onTapGesture { showControls.toggle() }
-            .task(id: jumpID) {
-                let target = currentPage
-                restoring = true
-                defer { restoring = false }
-                if let page = images.first(where: { $0.pageOrder == target }) {
-                    await Task.yield()
-                    guard !Task.isCancelled else { return }
-                    proxy.scrollTo(page.id, anchor: .top)
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                }
-            }
+    private func verticalReader(_ reader:ReaderPayload)->some View{
+        let running=autoScroll && phase == .active && !showSettings && !showComments && !showChapters && !endVisible
+        return ChapterCanvas(urls:reader.images.map{api.url($0.url)},page:currentPage,jump:jumpID,
+            key:api.storageKey("position-"+reader.chapter.id),vertical:true,gap:CGFloat(pageGap),
+            speed:running ? autoScrollSpeed:0,doubleTap:doubleTap,magnification:magnification,
+            zoomChanged:{zoomed=$0},onTap:{showControls.toggle()},
+            onPosition:{n in if data?.chapter.id==reader.chapter.id{scheduleProgress(page:n,count:images.count)}},
+            ready:{loadedPages.insert($0)},limit:{if loadedPages.isEmpty{downloadLimited=true}},
+            end:{endVisible=$0;checkEnd()},footer:AnyView(chapterEnd(reader).environmentObject(api)))
+            .id(reader.chapter.id)
+    }
 
-        }
+    private func single(_ page:ChapterImage)->some View{
+        ChapterCanvas(urls:[api.url(page.url)],page:page.pageOrder,jump:jumpID,key:"",vertical:false,gap:0,
+                      speed:0,doubleTap:doubleTap,magnification:magnification,zoomChanged:{zoomed=$0},
+                      onTap:{showControls.toggle()},onPosition:{_ in},ready:{loadedPages.insert($0)},
+                      limit:{if loadedPages.isEmpty{downloadLimited=true}},end:{_ in},footer:nil)
+            .id(page.id)
     }
 
     private func pagedReader(_ reader: ReaderPayload) -> some View {
@@ -245,17 +224,17 @@ struct ReaderView: View {
                 let ordered = direction == "rtl" ? Array(visible.reversed()) : visible
                 HStack(spacing: 0) {
                     ForEach(ordered) { page in
-                        ReaderImage(url: api.url(page.url), page: page.pageOrder, onLimit:{ if data?.chapter.id == reader.chapter.id && loadedPages.isEmpty { downloadLimited = true } }) {loadedPages.insert(page.pageOrder)}
+                        single(page)
                             .frame(width: geo.size.width / CGFloat(max(1, visible.count)), height: geo.size.height)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
                 .onAppear { scheduleProgress(page: currentPage, count: images.count) }
-            }.onTapGesture { showControls.toggle() }
+            }
             .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance: 32).onEnded { gesture in
                 let delta = gesture.translation
-                guard abs(delta.width) > abs(delta.height) * 1.5 else { return }
+                guard !zoomed, abs(delta.width) > abs(delta.height) * 1.5 else { return }
                 let forward = direction == "rtl" ? delta.width > 0 : delta.width < 0
                 stepPage(forward ? 1 : -1, reader: reader)
             })
@@ -289,7 +268,7 @@ struct ReaderView: View {
 
     private func openChapter(_ target: ChapterReference?) {
         guard let target else { return }
-        currentPage = 1;loadedPages=[];complete=false;completionMessage=nil;endVisible=false
+        zoomed=false;currentPage = 1;loadedPages=[];complete=false;completionMessage=nil;endVisible=false
         data = nil
         loading = true
         activeSlug = target.slug
@@ -314,7 +293,7 @@ struct ReaderView: View {
             complete=api.isCompleted(response.chapter.id);loadedPages=[];endVisible=false
             if bookmark > response.images.count { bookmark = 0 }
             data = response
-            restoring = layout == "vertical"
+            zoomed=false
             scheduleProgress(page: min(images.count,max(1,response.savedProgress?.lastPage ?? 1)),count: images.count)
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         loading = false
@@ -340,79 +319,9 @@ struct ReaderView: View {
 
     private func scheduleProgress(page: Int, count: Int) {
         guard let id = data?.chapter.id else { return }
+        if page != currentPage && layout != "vertical" {zoomed=false}
         currentPage = page
         api.saveProgress(seriesId:series.id,chapterId:id,page:page,pageCount:count)
-    }
-}
-
-private struct ReaderEndFrame:PreferenceKey{static var defaultValue=CGRect(x:0,y:100000,width:0,height:0);static func reduce(value:inout CGRect,nextValue:()->CGRect){value=nextValue()}}
-
-private struct PageFrames: PreferenceKey {
-    static var defaultValue: [Int: CGRect] = [:]
-    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
-    }
-}
-
-private struct ReaderImage: View {
-    let url: URL?
-    let page: Int
-    var active = true
-    var zoom=1.0
-    var onLimit: () -> Void
-    var onReady:()->Void = {}
-    @State private var image: UIImage?
-    @State private var aspect: CGFloat?
-    @State private var failed = false
-    @State private var limited = false
-    @State private var retry = 0
-    var body: some View {
-        Group {
-            if let image {
-                if zoom > 1.01 {
-                    GeometryReader { geo in
-                        ScrollView(.horizontal, showsIndicators:false) {
-                            Image(uiImage:image).resizable().scaledToFit()
-                                .frame(width:geo.size.width * CGFloat(zoom))
-                                .accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")
-                        }
-                    }.aspectRatio(image.size.width / max(1,image.size.height) / CGFloat(zoom),contentMode:.fit)
-                } else {
-                    Image(uiImage:image).resizable().scaledToFit().frame(maxWidth:.infinity)
-                        .accessibilityLabel("Sayfa \(page)").accessibilityIdentifier("reader-page-\(page)")
-                }
-            }
-            else if failed || url == nil {
-                VStack(spacing: 8) {
-                    if limited {
-                        Label("Görsel indirme sınırına ulaşıldı", systemImage:"hourglass").font(MWType.card)
-                        Text("Sayfalar geçici olarak kullanılamıyor. Daha sonra tekrar dene.").font(MWType.body)
-                    }
-                    Button { retry += 1 } label: {
-                        Label("Sayfa \(page) · Tekrar dene", systemImage:"arrow.clockwise").frame(minHeight:44)
-                    }.disabled(url == nil)
-                }.multilineTextAlignment(.center).padding(16).foregroundStyle(MWTheme.muted)
-                    .frame(maxWidth:.infinity,minHeight:240).background(MWTheme.background)
-            } else if let aspect { ArtworkSkeleton().aspectRatio(aspect, contentMode: .fit) }
-            else { ArtworkSkeleton().frame(height: 300) }
-        }
-        .task(id: "\(url?.absoluteString ?? "")-\(retry)-\(active)") {
-            image = nil
-            failed = false
-            limited = false
-            if let url, aspect == nil { aspect = ArtworkCache.shared.aspectRatio(for: url) }
-            guard active, let url else { return }
-            do {
-                let result = try await ArtworkCache.shared.image(from: url)
-                if !Task.isCancelled {
-                    if result.size.height > 0 { aspect = result.size.width / result.size.height }
-                    image = result;onReady()
-                }
-            } catch ArtworkFailure.downloadLimit {
-                if !Task.isCancelled { limited = true; failed = true; onLimit() }
-            } catch { if !Task.isCancelled { failed = true } }
-        }
-        .onDisappear { image = nil }
     }
 }
 
@@ -429,7 +338,8 @@ struct ReaderSettingsView: View {
     @Binding var dim: Double
     @AppStorage("mw-reader-keep-awake") private var keepAwake=true
     @AppStorage("mw-reader-auto-next") private var autoNext=false
-    @AppStorage("mw-reader-zoom") private var zoom=1.0
+    @AppStorage("mw-double-zoom") private var magnification=2.5
+    @AppStorage("mw-double-tap") private var doubleTap=true
 
     var body: some View {
         NavigationStack {
@@ -457,7 +367,8 @@ struct ReaderSettingsView: View {
                     Slider(value: $dim, in: 0...0.65, step: 0.05).tint(MWTheme.purple)
                 }
                 Toggle("Ekranı açık tut",isOn:$keepAwake)
-                if layout=="vertical"{VStack(alignment:.leading){Text("Yakınlaştırma %\(Int(zoom*100))");Slider(value:$zoom,in:1...2,step:0.1)}}
+                Toggle("Çift dokunarak yakınlaştır",isOn:$doubleTap)
+                if doubleTap {Slider(value:$magnification,in:1.5...4,step:0.25){ Text("Yakınlaştırma") } minimumValueLabel:{Text("1,5×")} maximumValueLabel:{Text(magnification.formatted()+"×")} }
                 Picker("Arka plan", selection: $background) { Text("Gece").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
                 } header: { Label("Ekran",systemImage:"sun.max") } footer: { Text("Kontrolleri açmak için sayfaya bir kez dokun.") }
             }

@@ -14,7 +14,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
+            LazyVStack(alignment: .leading, spacing: 22) {
                 if let notice=api.libraryNotice{Text(notice).font(MWType.chapter).foregroundStyle(.orange).padding(.horizontal,16)}
                 if api.offlineCatalog {
                     Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(MWType.chapter).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
@@ -34,7 +34,7 @@ struct HomeView: View {
                     NavigationLink { SpotlightStudio() } label: {
                         Label("Vitrini düzenle", systemImage: "slider.horizontal.3").font(MWType.chapter)
                             .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 18)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(PressFeedback())
                 }
                 ForEach(spotlight?.home ?? HomeSection.defaults) { section in
                     if section.enabled { homeSection(section) }
@@ -47,7 +47,7 @@ struct HomeView: View {
                     Spacer()
                     NavigationLink { CatalogView() } label: {
                         Image(systemName: "magnifyingglass").font(MWType.card).frame(width: 44,height: 44)
-                            .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 11))
+                            .foregroundStyle(MWTheme.lavender)
                     }.accessibilityLabel("Seri ara")
                     NavigationLink { AccountView() } label: {
                         if let path = api.user?.avatarUrl {
@@ -90,7 +90,7 @@ struct HomeView: View {
     @ViewBuilder private func ranking(_ title: String, _ items: [SeriesCard]) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(MWTheme.heading).padding(.horizontal,16)
+                ShelfHeading(title).padding(.horizontal,16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 20) {
                         ForEach(0..<min(items.count,10), id: \.self) { index in
@@ -105,7 +105,7 @@ struct HomeView: View {
                                     Text(items[index].title).font(MWType.card).lineLimit(2,reservesSpace:true)
                                         .multilineTextAlignment(.leading)
                                 }.frame(width:154)
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(PressFeedback())
                         }
                     }.padding(.horizontal,16)
                 }
@@ -116,7 +116,7 @@ struct HomeView: View {
     private func updates(_ items:[SeriesCard],title:String) -> some View {
         LazyVStack(spacing: 8) {
             HStack {
-                Text(title).font(MWTheme.heading)
+                ShelfHeading(title)
                 Spacer()
                 if items.count > 4 {
                     Button(showAllUpdates ? "Daha az" : "Daha fazla") { showAllUpdates.toggle() }
@@ -126,7 +126,7 @@ struct HomeView: View {
             ForEach(items.prefix(showAllUpdates ? items.count : 4)) { item in
                 NavigationLink(value: item) {
                     HStack(spacing: 13) {
-                        CoverView(path: item.coverUrl, width: 46)
+                        CoverView(path: item.coverUrl, width: 54)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(item.title).font(MWType.card).lineLimit(2).multilineTextAlignment(.leading)
                             HStack(spacing: 7) {
@@ -134,14 +134,14 @@ struct HomeView: View {
                                     Text("Bölüm \(number.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.purple)
                                 }
                                 if let date = api.latestDate(item.id) {
-                                    Text(date.prefix(10)).font(MWType.chapter).foregroundStyle(MWTheme.muted)
+                                    Text(String(date.prefix(10)).split(separator:"-").reversed().joined(separator:".")).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                 }
                             }
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                     }.padding(6).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(PressFeedback())
                 Divider().overlay(MWTheme.surface)
             }
         }.padding(.horizontal,18)
@@ -149,7 +149,7 @@ struct HomeView: View {
 
     private func resumeShelf(title:String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(MWTheme.heading).padding(.horizontal, 18)
+            ShelfHeading(title).padding(.horizontal, 18)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
                     ForEach(Array(history.prefix(8))) { item in
@@ -159,7 +159,7 @@ struct HomeView: View {
                             ReaderView(series: series, chapter: chapter)
                         } label: {
                             HStack(spacing: 12) {
-                                CoverView(path: item.coverUrl, width: 72)
+                                CoverView(path: item.coverUrl, width: 68)
                                 VStack(alignment: .leading, spacing: 7) {
                                     Text(item.seriesTitle).font(MWType.card).lineLimit(2)
                                     Text("Bölüm \(item.chapterNumber.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.muted)
@@ -167,12 +167,13 @@ struct HomeView: View {
                                         ProgressView(value: api.progressFraction(for: item.chapterId)).tint(MWTheme.purple)
                                         Text("Sayfa \(api.progress(for: item.chapterId))").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                     }
-                                    Label("Devam et", systemImage: "play.fill").font(MWType.chapter).foregroundStyle(MWTheme.purple)
+
                                 }
                                 Spacer(minLength: 0)
-                            }.padding(9).frame(width: 266, alignment: .leading)
-                             .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
-                        }.buttonStyle(.plain)
+                                Image(systemName:"play.circle.fill").font(MWType.screen).foregroundStyle(MWTheme.lavender)
+                            }.padding(8).frame(width: 258, alignment: .leading)
+                             .background(LinearGradient(colors:[MWTheme.raised,MWTheme.surface],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:16))
+                        }.buttonStyle(PressFeedback())
                     }
                 }.padding(.horizontal, 18)
             }
@@ -184,11 +185,11 @@ struct HomeView: View {
     private func shelf(_ title: String, items: [SeriesCard]) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(MWTheme.heading).padding(.horizontal,18)
+                ShelfHeading(title).padding(.horizontal,18)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 13) {
                         ForEach(items) { item in
-                            NavigationLink(value: item) { PosterTile(item: item).frame(width: horizontalSize == .regular ? 164 : 132) }.buttonStyle(.plain)
+                            NavigationLink(value: item) { PosterTile(item: item).frame(width: horizontalSize == .regular ? 164 : 132) }.buttonStyle(PressFeedback())
                         }
                     }.padding(.horizontal,18)
                 }

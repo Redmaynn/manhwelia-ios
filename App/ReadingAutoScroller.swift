@@ -1,36 +1,220 @@
 import SwiftUI
 import UIKit
 
-struct ReadingAutoScroller:UIViewRepresentable{
-    let enabled:Bool
+enum ReaderGeometry {
+    static func scale(_ value: CGFloat) -> CGFloat {
+        value <= 1.065 ? 1 : min(4,value)
+    }
+    static func offset(_ point: CGPoint, size: CGSize, window: CGSize, scale: CGFloat) -> CGPoint {
+        CGPoint(x:scale <= 1 ? 0 : min(max(0,point.x),max(0,size.width * scale-window.width)),
+                y:min(max(0,point.y),max(0,size.height * scale-window.height)))
+    }
+}
+
+struct ChapterCanvas: UIViewRepresentable {
+    let urls:[URL?]
+    let page:Int
+    let jump:UUID
+    let key:String
+    let vertical:Bool
+    let gap:CGFloat
     let speed:Double
-    func makeCoordinator()->Coordinator{Coordinator()}
-    func makeUIView(context:Context)->UIView{
-        let v=UIView(frame:.zero);v.isUserInteractionEnabled=false
-        context.coordinator.view=v;return v
-    }
-    func updateUIView(_ uiView:UIView,context:Context){
-        context.coordinator.speed=speed
-        if enabled{context.coordinator.start()}else{context.coordinator.stop()}
-    }
-    static func dismantleUIView(_ uiView:UIView,coordinator:Coordinator){coordinator.stop()}
-    final class Coordinator{
-        weak var view:UIView?
-        var speed=3.0
-        var timer:Timer?
-        func start(){
-            guard timer==nil else{return}
-            timer=Timer.scheduledTimer(withTimeInterval:1.0/30,repeats:true){[weak self] _ in self?.tick()}
+    let doubleTap:Bool
+    let magnification:Double
+    let zoomChanged:(Bool)->Void
+    let onTap:()->Void
+    let onPosition:(Int)->Void
+    let ready:(Int)->Void
+    let limit:()->Void
+    let end:(Bool)->Void
+    let footer:AnyView?
+    func makeUIView(context:Context)->PageViewport { PageViewport(self) }
+    func updateUIView(_ view:PageViewport,context:Context){view.update(self)}
+    static func dismantleUIView(_ view:PageViewport, coordinator:()){view.dispose()}
+}
+
+@MainActor final class PageViewport: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+    private let canvas=UIView()
+    private var config:ChapterCanvas
+    private var frames=[CGRect]()
+    private var ratios=[Int:CGFloat]()
+    private var views=[Int:UIImageView]()
+    private var jobs=[Int:Task<Void,Never>]()
+    private var footer:UIHostingController<AnyView>?
+    private var timer:Timer?
+    private var lastSize=CGSize.zero
+    private var changing=false, dirty=false, disposed=false, atEnd=false
+    private var lastPage:Int
+    private var lastWrite:TimeInterval=0
+    private var pending:(Int,CGFloat)?
+    private let twice=UITapGestureRecognizer()
+    init(_ c:ChapterCanvas){
+        config=c;lastPage=c.page
+        super.init(frame:.zero)
+        delegate=self;contentInsetAdjustmentBehavior = .never
+        minimumZoomScale=1;maximumZoomScale=4;bouncesZoom=false
+        showsHorizontalScrollIndicator=false;alwaysBounceHorizontal=false
+        showsVerticalScrollIndicator=false;scrollsToTop=false
+        addSubview(canvas)
+        let once=UITapGestureRecognizer(target:self,action:#selector(toggle))
+        twice.addTarget(self,action:#selector(zoomTap(_:)))
+        twice.numberOfTapsRequired=2;once.require(toFail:twice)
+        for tap in [once,twice]{tap.delegate=self;addGestureRecognizer(tap)}
+        if let content=c.footer{
+            let host=UIHostingController(rootView:content)
+            host.view.backgroundColor = .clear;canvas.addSubview(host.view);footer=host
         }
-        func stop(){timer?.invalidate();timer=nil}
-        private func tick(){
-            var parent=view?.superview
-            while let current=parent,!(current is UIScrollView){parent=current.superview}
-            guard let scroll=parent as? UIScrollView,!scroll.isDragging,!scroll.isDecelerating else{return}
-            let maxY=max(-scroll.adjustedContentInset.top,scroll.contentSize.height-scroll.bounds.height+scroll.adjustedContentInset.bottom)
-            guard scroll.contentOffset.y<maxY else{return}
-            scroll.contentOffset.y=min(maxY,scroll.contentOffset.y+CGFloat(10+speed*12)/30)
+        if c.vertical {
+            let saved=UserDefaults.standard.array(forKey:c.key) as? [Double]
+            let ratio=saved?.count == 2 && saved?.first == Double(c.page) ? saved?[1] ?? 0 : 0
+            pending=(max(0,c.page-1),CGFloat(ratio))
         }
-        deinit{stop()}
+        update(c)
+    }
+    required init?(coder:NSCoder){fatalError()}
+    func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer, shouldReceive touch:UITouch)->Bool{
+        if touch.view is UIControl{return false}
+        guard let footer else{return true}
+        return !footer.view.bounds.contains(touch.location(in:footer.view))
+    }
+    func update(_ c:ChapterCanvas){
+        let jump=c.jump != config.jump, changed=c.gap != config.gap
+        config=c;twice.isEnabled=c.doubleTap
+        if let content=c.footer {footer?.rootView=content}
+        if jump{
+            setZoomScale(1,animated:false);pending=(max(0,c.page-1),0);lastPage=c.page
+        }
+        if jump || changed {dirty=true;setNeedsLayout()}
+        if c.speed>0 && timer==nil {
+            timer=Timer.scheduledTimer(withTimeInterval:1/30.0,repeats:true){[weak self] _ in
+                Task { @MainActor in self?.tick() }
+            }
+        } else if c.speed<=0 {timer?.invalidate();timer=nil}
+    }
+    private func tick(){
+        guard window != nil,!isTracking,!isDecelerating,!isZooming,zoomScale==1,!atEnd else{return}
+        contentOffset.y=min(max(0,contentSize.height-bounds.height),contentOffset.y+CGFloat(10+config.speed*12)/30)
+    }
+    func viewForZooming(in scrollView:UIScrollView)->UIView? {canvas}
+    @objc private func toggle(){config.onTap()}
+    @objc private func zoomTap(_ tap:UITapGestureRecognizer){
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        if zoomScale>1 {setZoomScale(1,animated:animate);return}
+        let p=tap.location(in:canvas), factor=CGFloat(min(4,max(1.5,config.magnification)))
+        let w=bounds.width/factor,h=bounds.height/factor
+        zoom(to:CGRect(x:p.x-w/2,y:p.y-h/2,width:w,height:h),animated:animate)
+    }
+    func scrollViewDidEndZooming(_ scrollView:UIScrollView,with view:UIView?,atScale scale:CGFloat){
+        settle()
+    }
+    func settle(){
+        guard !changing else{return}
+        let z=ReaderGeometry.scale(zoomScale)
+        let y=contentOffset.y/zoomScale
+        changing=true
+        if z != zoomScale {setZoomScale(z,animated:false)}
+        contentOffset=ReaderGeometry.offset(CGPoint(x:contentOffset.x,y:y*z),size:canvas.bounds.size,window:bounds.size,scale:z)
+        changing=false
+        if dirty {setNeedsLayout()}
+        refresh()
+    }
+    private func location()->(Int,CGFloat){
+        let y=max(0,contentOffset.y/zoomScale)
+        let i=frames.firstIndex{$0.maxY>y} ?? max(0,frames.count-1)
+        guard frames.indices.contains(i) else{return (0,0)}
+        return (i,max(0,min(1,(y-frames[i].minY)/max(1,frames[i].height))))
+    }
+    override func layoutSubviews(){
+        super.layoutSubviews()
+        guard !disposed,!changing,bounds.width>0,bounds.height>0,!isZooming,
+              lastSize != bounds.size || dirty else{return}
+        changing=true;dirty=false
+        let anchor=pending ?? location()
+        pending=nil
+        let z=zoomScale, x=contentOffset.x
+        lastSize=bounds.size
+        let w=bounds.width
+        var y:CGFloat=0
+        frames=config.urls.indices.map { i in
+            if !config.vertical{return CGRect(origin:.zero,size:bounds.size)}
+            let ratio=ratios[i] ?? config.urls[i].flatMap{ArtworkCache.shared.aspectRatio(for:$0)} ?? 0.56
+            let rect=CGRect(x:0,y:y,width:w,height:round(w/max(0.0001,ratio)))
+            y=rect.maxY+config.gap
+            return rect
+        }
+        if let host=footer {
+            let h=max(232,host.sizeThatFits(in:CGSize(width:w,height:2000)).height)
+            host.view.frame=CGRect(x:0,y:y,width:w,height:h);y+=h
+        }
+        canvas.bounds=CGRect(x:0,y:0,width:w,height:max(y,bounds.height))
+        canvas.center=CGPoint(x:w*z/2,y:canvas.bounds.height*z/2)
+        contentSize=CGSize(width:w*z,height:canvas.bounds.height*z)
+        for (i,v) in views {v.frame=frames[i]}
+        if frames.indices.contains(anchor.0){
+            let frame=frames[anchor.0]
+            contentOffset=ReaderGeometry.offset(CGPoint(x:x,y:(frame.minY+frame.height*anchor.1)*z),size:canvas.bounds.size,window:bounds.size,scale:z)
+        }
+        changing=false;refresh()
+    }
+    func scrollViewDidScroll(_ scrollView:UIScrollView){refresh()}
+    func scrollViewDidZoom(_ scrollView:UIScrollView){refresh();config.zoomChanged(zoomScale>1)}
+    private func refresh(){
+        guard !changing,!disposed,!frames.isEmpty else{return}
+        let visible=convert(bounds,to:canvas)
+        let extent=visible.insetBy(dx:0,dy:UserDefaults.standard.bool(forKey:"mw-data-saver") ? 0 : -min(400,visible.height*0.5))
+        for i in Array(views.keys) where !extent.intersects(frames[i]){
+            jobs.removeValue(forKey:i)?.cancel()
+            views.removeValue(forKey:i)?.removeFromSuperview()
+        }
+        for i in frames.indices where frames[i].intersects(extent) && views[i]==nil{
+            let v=UIImageView(frame:frames[i]);v.contentMode = .scaleAspectFit
+            v.backgroundColor=UIColor(MWTheme.surface);v.isUserInteractionEnabled=true
+            let spinner=UIActivityIndicatorView(style:.medium);spinner.startAnimating();v.addSubview(spinner)
+            spinner.center=CGPoint(x:v.bounds.midX,y:min(120,v.bounds.midY))
+            canvas.addSubview(v);views[i]=v
+            jobs[i]=Task { [weak self,weak v,url=config.urls[i]] in
+                do {
+                    guard let url else{throw URLError(.badURL)}
+                    let image=try await ArtworkCache.shared.image(from:url)
+                    guard let self,let v,!Task.isCancelled,self.views[i] === v else{return}
+                    v.subviews.forEach{$0.removeFromSuperview()};v.image=image;v.backgroundColor = .clear
+                    v.isAccessibilityElement=true;v.accessibilityTraits = .image
+                    let n=self.config.vertical ? i+1:self.config.page
+                    v.accessibilityIdentifier="reader-page-\(n)";v.accessibilityLabel="Sayfa \(n)"
+                    self.ratios[i]=image.size.width/max(1,image.size.height)
+                    self.dirty=true;self.setNeedsLayout();self.config.ready(n)
+                }catch{
+                    guard let self,let v,!Task.isCancelled else{return}
+                    if case ArtworkFailure.downloadLimit = error {self.config.limit()}
+                    v.subviews.forEach{$0.removeFromSuperview()}
+                    let button=UIButton(type:.system)
+                    button.setTitle("Tekrar dene",for:.normal);button.frame=CGRect(x:0,y:50,width:v.bounds.width,height:50)
+                    button.addAction(UIAction{[weak self] _ in self?.views.removeValue(forKey:i)?.removeFromSuperview();self?.refresh()},for:.touchUpInside)
+                    v.addSubview(button)
+                }
+            }
+        }
+        guard config.vertical,!isZooming else{return}
+        let (i,_)=location()
+        if lastPage != i+1 {
+            lastPage=i+1
+            DispatchQueue.main.async{[weak self] in guard let self,!self.disposed,self.lastPage==i+1 else{return};self.config.onPosition(i+1)}
+        }
+        let bottom=footer.map{$0.view.frame.minY<visible.maxY} ?? false
+        if bottom != atEnd {
+            atEnd=bottom
+            DispatchQueue.main.async{[weak self] in guard let self,!self.disposed else{return};self.config.end(bottom)}
+        }
+        if Date.timeIntervalSinceReferenceDate-lastWrite>0.6 {save()}
+    }
+    private func save(){
+        guard config.vertical,!frames.isEmpty,pending==nil else{return}
+        let (i,f)=location()
+        UserDefaults.standard.set([Double(i+1),Double(f)],forKey:config.key)
+        lastWrite=Date.timeIntervalSinceReferenceDate
+    }
+    func dispose(){
+        save();disposed=true;timer?.invalidate();timer=nil;delegate=nil
+        jobs.values.forEach{$0.cancel()};jobs.removeAll();views.removeAll();footer=nil
     }
 }

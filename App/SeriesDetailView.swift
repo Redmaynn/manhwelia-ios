@@ -41,12 +41,14 @@ struct SeriesDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical,4)
                 if let text = (detail?.series ?? series).description, !text.isEmpty {
-                    Button { withAnimation { expanded.toggle() } } label: {
+                    Button { expanded.toggle() } label: {
+                        VStack(alignment:.leading,spacing:6){
                         HStack(alignment: .top) {
                             Text(text).lineSpacing(MWTheme.lineGap).font(MWType.body).lineLimit(expanded ? nil : 3)
                                 .multilineTextAlignment(.leading).foregroundStyle(MWTheme.muted)
                             Spacer(minLength: 0)
-                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(MWType.chapter)
+                            }
+                            Text(expanded ? "Daha az" : "Devamını göster").font(MWType.chapter).foregroundStyle(MWTheme.purple)
                         }
                     }
                 }
@@ -100,10 +102,10 @@ struct SeriesDetailView: View {
             } else {
                 LinearGradient(colors: [coverTint.opacity(0.55), MWTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
-            LinearGradient(colors: [.clear, MWTheme.background.opacity(0.82), MWTheme.background],startPoint: .top,endPoint: .bottom)
+            LinearGradient(colors: [.clear, coverTint.opacity(0.32),MWTheme.background.opacity(0.92), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
-                RemoteArtwork(url: api.url(series.coverUrl), trimCoverBars: true) { coverTint = $0 }
-                    .aspectRatio(MWTheme.coverRatio,contentMode:.fit).frame(width:116).shadow(color:.black.opacity(0.4),radius:8,y:5)
+                SeriesCover(path:series.coverUrl,width:116,onColor:{coverTint=$0})
+                    .shadow(color:.black.opacity(0.4),radius:8,y:5)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -124,11 +126,11 @@ struct SeriesDetailView: View {
                     }
                 VStack(alignment: .leading,spacing: 8) {
                     if let status = series.status { Text(status).font(MWType.chapter).foregroundStyle(MWTheme.mint) }
-                    Text(series.title).font(MWType.screen).minimumScaleFactor(0.8).lineLimit(4)
+                    Text(series.title).font(MWType.screen).tracking(-0.6).minimumScaleFactor(0.8).lineLimit(4)
                     Text(series.topics.prefix(3).joined(separator: " • ")).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                 }
             }.padding(14)
-        }.frame(minHeight: 320,alignment:.bottom).padding(.horizontal,-16)
+        }.frame(minHeight: 302,alignment:.bottom).padding(.horizontal,-16)
     }
 
     private var actions: some View {
@@ -151,7 +153,7 @@ struct SeriesDetailView: View {
     private var chapterList: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Bölümler").font(MWType.section)
+                ShelfHeading("Bölümler")
                 Text("\(chapters.count)").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                 Spacer()
                 Button { ascending.toggle() } label: {
@@ -178,7 +180,7 @@ struct SeriesDetailView: View {
                                 .frame(width: 32,height: 32).background(MWTheme.surface,in: Circle())
                             VStack(alignment: .leading,spacing: 5) {
                                 Text(chapter.label).font(MWType.button).lineLimit(1)
-                                if let date = chapter.addedDate { Text(date).font(MWType.chapter).foregroundStyle(MWTheme.muted) }
+                                if let date = chapter.addedDate { Text(date.prefix(10)).font(MWType.chapter).foregroundStyle(MWTheme.muted) }
                                 if api.progress(for: chapter.id) > 0 {
                                     ProgressView(value: api.progressFraction(for: chapter.id)).tint(MWTheme.mint)
                                     Text(api.progressFraction(for: chapter.id) >= 1 ? "Son sayfaya ulaşıldı" : "Sayfa \(api.progress(for: chapter.id))").font(MWType.chapter).foregroundStyle(MWTheme.muted)
@@ -191,7 +193,7 @@ struct SeriesDetailView: View {
                                 Text("Yeni").font(MWTheme.caption).foregroundStyle(MWTheme.mint)
                             }
                             Image(systemName: "chevron.right").font(MWType.chapter).foregroundStyle(MWTheme.muted)
-                        }.padding(.vertical,10).background(chapter.id == resumeID ? MWTheme.purple.opacity(0.10) : Color.clear).contentShape(Rectangle())
+                        }.padding(.vertical,10).background(chapter.id == resumeID ? MWTheme.raised : Color.clear,in:RoundedRectangle(cornerRadius:12)).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
                 }

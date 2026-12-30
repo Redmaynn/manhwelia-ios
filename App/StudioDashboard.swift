@@ -8,19 +8,21 @@ struct StudioDashboard:View{
         ScrollView{
             VStack(alignment:.leading,spacing:16){
                 Label("Manhwelia Studio",systemImage:"square.stack.3d.up.fill").font(MWType.chapter).tracking(0.3).foregroundStyle(MWTheme.purple)
-                Text("Yayın merkezi").font(MWType.large)
+                Text("Yayın merkezi").font(MWType.large).tracking(-0.7)
                 if let data{
+                    VStack(spacing:4){
                     HStack(spacing:12){metric("Seriler",data.seriesCount,"books.vertical");metric("Bölümler",data.chapterCount,"book")}
                     HStack(spacing:12){metric("Spotlight",data.activeSpotlights,"sparkles.tv");metric("Duyurular",data.activePromotions,"megaphone")}
                     HStack(spacing:12){metric("Taslak",data.drafts,"square.and.pencil");metric("Planlanan",data.scheduled,"calendar.badge.clock")}
+                    }.padding(6).background(MWTheme.raised,in:RoundedRectangle(cornerRadius:16))
                 }else if let message{Text(message).foregroundStyle(.orange);Button("Tekrar dene"){Task{await load()}}}else{ProgressView()}
                 Divider()
-                Text("Vitrin ve yayın").font(MWType.section)
+                ShelfHeading("Vitrin ve yayın")
                 NavigationLink{SpotlightStudio(kind:"spotlight")}label:{row("Spotlight yönetimi","Öne çıkan serileri düzenle","sparkles.tv")}
                 NavigationLink{SpotlightStudio(kind:"promo")}label:{row("Banner yönetimi","Duyurular, etkinlikler ve bağlantılar","megaphone")}
                 NavigationLink{HomeLayoutEditor()}label:{row("Ana sayfa düzenleyicisi","Sıralama, görünürlük ve koleksiyonlar","rectangle.3.group")}
                 Divider()
-                Text("Kaynaklar ve denetim").font(MWType.section)
+                ShelfHeading("Kaynaklar ve denetim")
                 NavigationLink{StudioAssets()}label:{row("Medya kütüphanesi","Yayındaki görseller ve taslaklar","photo.on.rectangle")}
                 NavigationLink{StudioAssets(preview:true)}label:{row("Canlı önizleme","Vitrinin telefonda nasıl göründüğünü incele","iphone")}
                 NavigationLink{StudioHistory()}label:{row("Yayın geçmişi","Önceki sürüme dön","clock.arrow.circlepath")}
@@ -29,7 +31,7 @@ struct StudioDashboard:View{
         .buttonStyle(.plain).task{await load()}.refreshable{await load()}
     }
     private func metric(_ title:String,_ count:Int,_ icon:String)->some View{
-        VStack(alignment:.leading,spacing:8){Label(title,systemImage:icon).font(MWType.chapter).foregroundStyle(MWTheme.muted);Text(count.formatted()).font(MWType.screen.monospacedDigit())}
+        VStack(alignment:.leading,spacing:8){Label(title,systemImage:icon).font(MWType.chapter).foregroundStyle(MWTheme.muted);Text(count.formatted()).font(MWType.screen.monospacedDigit()).foregroundStyle(MWTheme.lavender)}
             .frame(maxWidth:.infinity,alignment:.leading).padding(13).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:10))
     }
     private func row(_ title:String,_ subtitle:String,_ icon:String)->some View{
