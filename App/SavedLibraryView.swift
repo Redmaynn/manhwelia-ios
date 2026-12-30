@@ -225,7 +225,7 @@ struct SavedLibraryView: View {
             ZStack {
                 Circle().fill(RadialGradient(colors:[MWTheme.primary.opacity(0.29),.clear],center:.center,startRadius:5,endRadius:90)).frame(width:180,height:180)
                 HStack(alignment:.bottom,spacing:4){
-                    ForEach(0..<4,id:.self){i in
+                    ForEach(0..<4,id:\.self){i in
                         RoundedRectangle(cornerRadius:4).fill([MWTheme.primary,MWTheme.lavender,MWTheme.deep,MWTheme.purple][i])
                             .frame(width:17,height:CGFloat([62,80,66,74][i]))
                             .overlay{VStack{Capsule().frame(height:2);Spacer();Image(systemName:i==1 ? "moon.fill":"sparkle").font(MWType.chapter);Spacer();Capsule().frame(height:3)}.padding(.vertical,8).padding(.horizontal,3).foregroundStyle(MWTheme.soft)}

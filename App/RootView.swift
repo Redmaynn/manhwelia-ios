@@ -28,7 +28,7 @@ enum MWTheme {
 }
 
 struct PressFeedback:ButtonStyle {
-    @Environment(.accessibilityReduceMotion) private var reduced
+    @Environment(\.accessibilityReduceMotion) private var reduced
     func makeBody(configuration:Configuration)->some View{
         configuration.label.opacity(configuration.isPressed ? 0.82:1)
             .scaleEffect(configuration.isPressed && !reduced ? 0.97:1)

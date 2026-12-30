@@ -142,7 +142,7 @@ struct CatalogView: View {
                         }
                         Picker("Tür",selection:$genre){
                             Text("Tümü").tag("")
-                            ForEach(Set(items.flatMap(.topics)).sorted(),id:.self){Text($0).tag($0)}
+                            ForEach(Set(items.flatMap(\.topics)).sorted(),id:\.self){Text($0).tag($0)}
                         }
                         Picker("Yayın durumu",selection: $status) {
                             Text("Tüm durumlar").tag("")
