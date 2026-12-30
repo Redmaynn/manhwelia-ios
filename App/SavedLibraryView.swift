@@ -31,7 +31,8 @@ struct SavedLibraryView: View {
     private var entries: [ShelfEntry] {
         let recents = Dictionary(history.map { ($0.seriesId,$0) }, uniquingKeysWith: { a,_ in a })
         let cards = Dictionary(catalog.filter { recents[$0.id] != nil || api.favoriteIDs.contains($0.id) || states[$0.id] != nil }.map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
-        var ids = history.map(\.seriesId)
+        var seen=Set<String>()
+        var ids = history.map(\.seriesId).filter{seen.insert($0).inserted}
         ids += cards.keys.filter { recents[$0] == nil }.sorted()
         return ids.compactMap { id in
             let recent = recents[id]
@@ -61,7 +62,7 @@ struct SavedLibraryView: View {
         let all = entries
         let rows = matches(all)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 header(all)
                 if let notice = api.libraryNotice { Text(notice).font(MWType.chapter).foregroundStyle(.orange) }
                 if let error { Button(error + " · Tekrar dene") { Task { await load() } }.font(MWType.secondary) }
@@ -81,7 +82,7 @@ struct SavedLibraryView: View {
                         }
                     }
                 } else if grid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 139 : 108), spacing: 12, alignment: .top)], spacing: 20) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 139 : 104), spacing: 12, alignment: .top)], spacing: 20) {
                         ForEach(rows) { row in cell(row, list: false) }
                     }
                 } else {
@@ -92,7 +93,7 @@ struct SavedLibraryView: View {
         .scrollDismissesKeyboard(.immediately)
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Kütüphane").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement:.principal) { Brand() } }
+        .toolbar { ToolbarItem(placement:.principal) { Text("Kütüphanem").font(MWType.section) } }
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .task(id: api.user?.id) { await load() }
         .onAppear { history = api.localHistory(); states = UserDefaults.standard.dictionary(forKey:api.storageKey("shelves")) as? [String:String] ?? [:] }
@@ -110,12 +111,8 @@ struct SavedLibraryView: View {
 
     private func header(_ items:[ShelfEntry])->some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Kütüphanem").font(MWType.large).tracking(-0.8)
-                Spacer()
-            }
             Text("\(items.count) seri   ·   \(api.favoriteIDs.count) favori   ·   \(items.filter{$0.newer}.count) güncelleme")
-                .font(MWType.body).foregroundStyle(MWTheme.muted)
+                .font(MWType.chapter).foregroundStyle(MWTheme.lavender)
             HStack {
                 Image(systemName: "magnifyingglass")
                 TextField("Kütüphanede ara", text: $search)
@@ -155,7 +152,7 @@ struct SavedLibraryView: View {
                         Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44,height: 44)
                     }.accessibilityLabel(grid ? "Liste görünümü" : "Izgara görünümü")
                 }
-            }.font(MWType.secondary).frame(minHeight: 44)
+            }.font(MWType.chapter).frame(minHeight: 44)
         }
     }
 
@@ -236,7 +233,7 @@ struct SavedLibraryView: View {
             }.frame(height:138).accessibilityHidden(true)
             Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Kütüphanen henüz boş" : "Sonuç bulunamadı").font(MWType.card)
             Text(selection == "Tümü" && search.isEmpty && !onlyNew ? "Sevdiğin serileri kaydet, kaldığın yerden devam et." : "Aramanı veya filtreleri değiştir.").font(MWType.body).foregroundStyle(MWTheme.muted)
-            NavigationLink { CatalogView() } label: { Label("Serileri keşfet", systemImage: "safari").padding(12).background(MWTheme.accent,in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
+            NavigationLink { CatalogView(pushed:true) } label: { Label("Serileri keşfet", systemImage: "safari").padding(12).background(MWTheme.accent,in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
         }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical,24)
     }
 

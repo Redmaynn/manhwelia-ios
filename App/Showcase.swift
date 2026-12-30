@@ -23,7 +23,7 @@ struct Brand: View {
                 p.closeSubpath()
             }.fill(LinearGradient(colors: [.white, MWTheme.purple, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .frame(width: 32,height: 30)
-            Text("Manhwelia").font(MWType.screen).tracking(-0.4)
+            Text("Manhwelia").font(MWType.section).tracking(-0.5).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 }
@@ -82,6 +82,7 @@ struct Showcase: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.horizontalSizeClass) private var horizontal
+    @ScaledMetric(relativeTo:.body) private var extraHeight:CGFloat=110
     @State private var index = 0
     @State private var visible = false
     @State private var paused = false
@@ -104,7 +105,7 @@ struct Showcase: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .simultaneousGesture(TapGesture().onEnded { paused = true })
-            .frame(height: vertical == .compact ? 252 : (horizontal == .regular ? 480 : 406))
+            .frame(height: (vertical == .compact ? 260 : (horizontal == .regular ? 480 : 386)) + max(0,extraHeight-110)*2)
 
             if items.count > 1 {
                 HStack(spacing: 6) {
@@ -126,7 +127,9 @@ struct Showcase: View {
             }
         }
 
-        .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in paused = true })
+        .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { value in
+            if abs(value.translation.width) > abs(value.translation.height) { paused = true }
+        })
         .onAppear { visible = true }
         .onDisappear { visible = false }
         .onChange(of: index) { _ in tint = MWTheme.purple }
@@ -168,7 +171,7 @@ struct SpotlightSlide: View {
     var body: some View {
         GeometryReader { geo in
             let compact = geo.size.height < 280
-            let artHeight = compact ? geo.size.height : geo.size.height * 0.68
+            let artHeight = compact ? geo.size.height : min(geo.size.height * 0.64,geo.size.width * 0.64)
             ZStack(alignment: .bottom) {
                 MWTheme.background
                 Group {
@@ -178,11 +181,11 @@ struct SpotlightSlide: View {
                     RemoteArtwork(url: imageURL, fallback: api.url(item.coverUrl), focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 }
                 }.frame(width:geo.size.width,height:artHeight).clipped()
-                    .mask(LinearGradient(stops:[.init(color:.white,location:0.43),.init(color:.white.opacity(0.24),location:0.79),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom))
+                    .mask(LinearGradient(stops:[.init(color:.white,location:0.32),.init(color:.white.opacity(0.12),location:0.76),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom))
                     .frame(height:geo.size.height,alignment:.top)
                 LinearGradient(colors: [MWTheme.background.opacity(banner.shade), MWTheme.soft.opacity(banner.shade * 0.35), .clear], startPoint: gradientStart, endPoint: gradientEnd)
                 LinearGradient(colors: [.clear,.clear,MWTheme.background.opacity(0.95)], startPoint:.top,endPoint:.bottom)
-                VStack(alignment: alignment, spacing: compact ? 4 : 8) {
+                VStack(alignment: alignment, spacing: compact ? 4 : 7) {
                     if !banner.tag.isEmpty {
                         Label(banner.tag,systemImage:"sparkle").font(MWType.chapter).foregroundStyle(MWTheme.lavender)
                             .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.52), in: Capsule())
@@ -224,18 +227,19 @@ struct SpotlightSlide: View {
                     }.frame(maxWidth: .infinity, alignment: buttonAlignment)
                 }
                 .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: banner.titlePosition == "leading" ? .leading : (banner.titlePosition == "trailing" ? .trailing : .center))
-                .padding(16)
+                .padding(.horizontal,16).padding(.bottom,10).padding(.top,28)
+                .background(LinearGradient(colors:[.clear,MWTheme.background.opacity(0.81),MWTheme.background],startPoint:.top,endPoint:.bottom))
             }.frame(width: geo.size.width,height: geo.size.height).clipped()
         }
     }
     private var primary: some View {
         Label(banner.buttonText, systemImage: "play.fill").font(MWType.button).lineLimit(1).minimumScaleFactor(0.72)
             .padding(.horizontal,16).frame(maxWidth:banner.buttonPosition == "leading" ? .infinity:nil,minHeight:46)
-            .background(Color.spotlightHex(banner.accent, fallback: MWTheme.purple), in: RoundedRectangle(cornerRadius: 9))
+            .background(LinearGradient(colors:[Color.spotlightHex(banner.accent, fallback: MWTheme.primary),Color.spotlightHex(banner.accent, fallback: MWTheme.primary).opacity(0.78)],startPoint:.leading,endPoint:.trailing), in: RoundedRectangle(cornerRadius: 9))
     }
     private var detailLabel: some View {
         Image(systemName:"info.circle").font(.system(size:MWTheme.iconSize,weight:.medium)).frame(width:44,height:44).accessibilityLabel("Seri hakkında")
-            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 9))
+            .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

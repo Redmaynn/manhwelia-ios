@@ -18,11 +18,13 @@ struct SpotlightStudio: View {
         List {
             if let message { Text(message).foregroundStyle(.orange); Button("Yenile") { Task { await load() } } }
             if let config {
+                if kind=="spotlight" {
                 Section("Vitrin ayarları") {
                     Toggle("Vitrini göster", isOn: $settings.enabled)
                     Stepper("Geçiş: \(settings.interval) sn", value: $settings.interval, in: 3...20)
                     Stepper("En fazla \(settings.maxActive) aktif banner", value: $settings.maxActive, in: 1...10)
                     Button("Değişiklikleri kaydet") { Task { await mutate(.init(revision: config.revision, action: "settings", settings: settings)) } }.disabled(settings == config.settings)
+                }
                 }
                 Section(kind=="promo" ? "Duyuru görselleri":"Öne çıkan seriler") {
                     Picker("Durum",selection:$scope){
@@ -41,7 +43,7 @@ struct SpotlightStudio: View {
                                     .aspectRatio(banner.aspect=="21:9" ? 21.0/9.0:16.0/9.0,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:12))
                                 VStack(alignment: .leading) {
                                     Text(banner.title.isEmpty ? series?.title ?? "Seri" : banner.title).font(MWType.card).lineLimit(2)
-                                    Text(status(banner)).font(MWType.chapter).foregroundStyle(MWTheme.muted)
+                                    Label(status(banner),systemImage:status(banner).hasPrefix("Yayında") ? "checkmark.circle.fill":"clock").font(MWType.chapter).foregroundStyle(status(banner).hasPrefix("Yayında") ? MWTheme.mint:MWTheme.lavender)
                                 }
 
                             }.contentShape(Rectangle())

@@ -27,7 +27,7 @@ struct SeriesDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 14) {
                 hero
                 actions
                 HStack(spacing: 12) {
@@ -61,7 +61,7 @@ struct SeriesDetailView: View {
                 else if !loading && error == nil { Text("Henüz bölüm yayımlanmadı.") }
                 let related = api.recommendations(for: series.id)
                 if !related.isEmpty {
-                    Text("Benzer seriler").font(MWType.section)
+                    ShelfHeading("Benzer seriler")
                     ScrollView(.horizontal,showsIndicators: false) {
                         LazyHStack(spacing: 12) {
                             ForEach(related) { item in
@@ -221,7 +221,7 @@ struct SeriesDetailView: View {
                                 Text("Yeni").font(MWTheme.caption).foregroundStyle(MWTheme.mint)
                             }
                             Image(systemName: "chevron.right").font(MWType.chapter).foregroundStyle(MWTheme.muted)
-                        }.padding(.vertical,10).background(chapter.id == resumeID ? MWTheme.raised : Color.clear,in:RoundedRectangle(cornerRadius:12)).contentShape(Rectangle())
+                        }.padding(.vertical,8).background(chapter.id == resumeID ? MWTheme.raised : Color.clear,in:RoundedRectangle(cornerRadius:12)).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
                 }

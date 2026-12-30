@@ -7,15 +7,14 @@ struct StudioDashboard:View{
     var body:some View{
         ScrollView{
             VStack(alignment:.leading,spacing:16){
-                Label("Manhwelia Studio",systemImage:"square.stack.3d.up.fill").font(MWType.chapter).tracking(0.3).foregroundStyle(MWTheme.purple)
                 Text("Yayın merkezi").font(MWType.large).tracking(-0.7)
                 NavigationLink{StudioAssets(preview:true)}label:{Label("Vitrini önizle",systemImage:"play.rectangle.fill").font(MWType.button).padding(12).frame(maxWidth:.infinity).background(MWTheme.accent,in:RoundedRectangle(cornerRadius:12))}
                 if let data{
-                    VStack(spacing:4){
+                    VStack(spacing:10){
                     HStack(spacing:12){metric("Seriler",data.seriesCount,"books.vertical");metric("Bölümler",data.chapterCount,"book")}
                     HStack(spacing:12){metric("Spotlight",data.activeSpotlights,"sparkles.tv");metric("Duyurular",data.activePromotions,"megaphone")}
                     HStack(spacing:12){metric("Taslak",data.drafts,"square.and.pencil");metric("Planlanan",data.scheduled,"calendar.badge.clock")}
-                    }.padding(6).background(MWTheme.raised,in:RoundedRectangle(cornerRadius:16))
+                    }
                 }else if let message{Text(message).foregroundStyle(.orange);Button("Tekrar dene"){Task{await load()}}}else{ProgressView()}
                 Divider()
                 ShelfHeading("Vitrin ve yayın")
@@ -25,14 +24,14 @@ struct StudioDashboard:View{
                 Divider()
                 ShelfHeading("Kaynaklar ve denetim")
                 NavigationLink{StudioAssets()}label:{row("Medya kütüphanesi","Yayındaki görseller ve taslaklar","photo.on.rectangle")}
-                NavigationLink{StudioAssets(preview:true)}label:{row("Canlı önizleme","Vitrinin telefonda nasıl göründüğünü incele","iphone")}
+
                 NavigationLink{StudioHistory()}label:{row("Yayın geçmişi","Önceki sürüme dön","clock.arrow.circlepath")}
             }.padding(16)
         }.background(MWTheme.background).navigationTitle("Manhwelia Studio").navigationBarTitleDisplayMode(.inline)
         .buttonStyle(.plain).task{await load()}.refreshable{await load()}
     }
     private func metric(_ title:String,_ count:Int,_ icon:String)->some View{
-        VStack(alignment:.leading,spacing:8){Label(title,systemImage:icon).font(MWType.chapter).foregroundStyle(MWTheme.muted);Text(count.formatted()).font(MWType.screen.monospacedDigit()).foregroundStyle(MWTheme.lavender)}
+        VStack(alignment:.leading,spacing:6){Text(count.formatted()).font(MWType.screen.monospacedDigit()).foregroundStyle(MWTheme.ink);Label(title,systemImage:icon).font(MWType.chapter).foregroundStyle(MWTheme.lavender)}
             .frame(maxWidth:.infinity,alignment:.leading).padding(13).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:10))
     }
     private func row(_ title:String,_ subtitle:String,_ icon:String)->some View{

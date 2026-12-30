@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct CatalogView: View {
+    var pushed=false
     @State private var filters = false
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var items: [SeriesCard] = []
@@ -82,11 +83,11 @@ struct CatalogView: View {
                 ScrollView(.horizontal,showsIndicators: false) {
                     HStack {
                         ForEach([""] + Set(items.flatMap(\.topics)).sorted(),id: \.self) { topic in
-                            Button { genre = topic } label: {
+                            Button { genre = genre == topic ? "" : topic } label: {
                                 Text(topic.isEmpty ? "Tümü" : topic).font(MWType.button)
-                                    .padding(.horizontal,14).padding(.vertical,10)
+                                    .padding(.horizontal,12).padding(.vertical,8)
                                     .foregroundStyle(genre == topic ? MWTheme.ink : MWTheme.muted)
-                                    .background(genre == topic ? MWTheme.deep : MWTheme.surface, in: RoundedRectangle(cornerRadius:10))
+                                    .background(genre == topic ? MWTheme.deep : MWTheme.surface, in: Capsule())
                             }.buttonStyle(.plain)
                         }
                     }
@@ -103,6 +104,9 @@ struct CatalogView: View {
                         Image(systemName: compact ? "square.grid.2x2" : "square.grid.3x3").frame(width: 40,height: 40)
                     }.accessibilityLabel("Kapak boyutunu değiştir")
                 }
+                if !status.isEmpty || !type.isEmpty || !genre.isEmpty {
+                    Button("Filtreleri temizle") { status="";type="";genre="" }.font(MWType.chapter)
+                }
                 if loading && items.isEmpty {
                     HStack { ArtworkSkeleton(); ArtworkSkeleton() }.frame(height: 218)
                 } else if let message {
@@ -113,7 +117,7 @@ struct CatalogView: View {
                         Image(systemName: "magnifyingglass").font(MWType.screen).foregroundStyle(MWTheme.purple)
                         Text("Sonuç bulunamadı").font(MWType.body).foregroundStyle(MWTheme.muted)
                     }.frame(maxWidth: .infinity).padding(.vertical, 24)
-                    Button("Filtreleri temizle") { genre = ""; status = ""; type = ""; query = "" }
+                    Button("Aramayı sıfırla") { genre = ""; status = ""; type = ""; query = "" }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 88 : 132),spacing: 12,alignment: .top)], spacing: 20) {
                     ForEach(matches.prefix(visibleCount)) { item in
@@ -174,6 +178,7 @@ struct CatalogView: View {
             if let surprise { SeriesDetailView(series: surprise) }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(pushed ? .visible : .hidden,for:.navigationBar)
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .refreshable { api.refreshCatalog(); await load() }

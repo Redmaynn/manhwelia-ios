@@ -14,7 +14,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: 18) {
                 if let notice=api.libraryNotice{Text(notice).font(MWType.chapter).foregroundStyle(.orange).padding(.horizontal,16)}
                 if api.offlineCatalog {
                     Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(MWType.chapter).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
@@ -45,7 +45,7 @@ struct HomeView: View {
             HStack {
                     Brand()
                     Spacer()
-                    NavigationLink { CatalogView() } label: {
+                    NavigationLink { CatalogView(pushed:true) } label: {
                         Image(systemName: "magnifyingglass").font(MWType.card).frame(width: 44,height: 44)
                             .foregroundStyle(MWTheme.lavender)
                     }.accessibilityLabel("Seri ara")
@@ -159,7 +159,7 @@ struct HomeView: View {
                             ReaderView(series: series, chapter: chapter)
                         } label: {
                             HStack(spacing: 12) {
-                                CoverView(path: item.coverUrl, width: 68)
+                                CoverView(path: item.coverUrl, width: 60)
                                 VStack(alignment: .leading, spacing: 7) {
                                     Text(item.seriesTitle).font(MWType.card).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.87)
                                     Text("Bölüm \(item.chapterNumber.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.muted)
@@ -171,7 +171,7 @@ struct HomeView: View {
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName:"play.circle.fill").font(MWType.screen).foregroundStyle(MWTheme.lavender)
-                            }.padding(8).frame(width: 286, alignment: .leading)
+                            }.padding(8).frame(width: 268, alignment: .leading)
                              .background(LinearGradient(colors:[MWTheme.raised,MWTheme.surface],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:16))
                         }.buttonStyle(PressFeedback())
                     }
@@ -198,6 +198,7 @@ struct HomeView: View {
     }
 
     private var spotlightItems: [(banner: SpotlightBanner, series: SeriesCard)] {
+        if spotlight?.settings.enabled == false {return []}
         if let spotlight, spotlight.configured {
             return spotlight.items.compactMap { banner in
                 guard let series = spotlightSeries.first(where: { Int($0.id) == banner.seriesId }) else { return nil }
@@ -209,7 +210,9 @@ struct HomeView: View {
     private func loadSpotlight(force: Bool = false) async {
         do {
             let config = try await api.publicSpotlight(force: force)
-            spotlightSeries = try await api.discover()
+            let cards = try await api.discover()
+            try Task.checkCancellation()
+            spotlightSeries = cards
             spotlight = config
         } catch { }
     }

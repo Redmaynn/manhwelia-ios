@@ -2,7 +2,8 @@ import SwiftUI
 
 struct AccountView: View {
     @AppStorage("mw-accent") private var accent = "Mor"
-    var onGuest: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
+    var onGuest: (() -> Void)? = nil
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var success: String?
     @AppStorage("mw-silence-updates") private var silenceUpdates=false
@@ -20,7 +21,7 @@ struct AccountView: View {
     var body: some View {
         ScrollViewReader { scroll in
         ScrollView {
-            VStack(spacing: 22) {
+            VStack(spacing: 16) {
 
                 if let user = api.user {
                     if let success {
@@ -43,17 +44,17 @@ struct AccountView: View {
                                     if let role=user.role{Text(role).font(MWType.chapter).foregroundStyle(MWTheme.lavender)}
                                 }
                             }.padding(16)
-                        }.frame(height:164).clipShape(RoundedRectangle(cornerRadius:18))
+                        }.frame(minHeight:160).clipShape(RoundedRectangle(cornerRadius:18))
                         HStack{
                             Label("\(api.favoriteIDs.count) favori",systemImage:"bookmark.fill")
                             Spacer()
                             Label("\(Set(api.localHistory().map(\.seriesId)).count) seri",systemImage:"book.fill")
-                        }.font(MWType.button).foregroundStyle(MWTheme.lavender)
+                        }.font(MWType.card).foregroundStyle(MWTheme.lavender).padding(.horizontal,8)
                     }
                     NavigationLink { ProfileEditView() } label: { Label("Profil bilgilerini düzenle", systemImage: "person.crop.circle.badge.checkmark").frame(maxWidth: .infinity, alignment: .leading) }
                         .buttonStyle(.bordered).tint(MWTheme.purple)
                 } else {
-                    AuthenticationView(onGuest: onGuest, success: $success, scroll: scroll)
+                    AuthenticationView(onGuest: onGuest ?? { dismiss() }, success: $success, scroll: scroll)
                 }
                 if api.canManageSpotlight {
                     NavigationLink { StudioDashboard() } label: {

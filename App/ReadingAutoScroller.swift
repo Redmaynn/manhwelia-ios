@@ -44,6 +44,7 @@ struct ChapterCanvas: UIViewRepresentable {
     private var timer:Timer?
     private var lastSize=CGSize.zero
     private var changing=false, dirty=false, disposed=false, atEnd=false
+    private var needsSettlement=false
     private var wasZoomed=false
     private var lastPage:Int
     private var lastWrite:TimeInterval=0
@@ -85,6 +86,7 @@ struct ChapterCanvas: UIViewRepresentable {
         config=c;twice.isEnabled=c.doubleTap
         if let content=c.footer {footer?.rootView=content}
         if jump{
+            needsSettlement=false
             changing=true
             setZoomScale(1,animated:false);pending=(max(0,c.page-1),0);lastPage=c.page
             changing=false
@@ -102,11 +104,10 @@ struct ChapterCanvas: UIViewRepresentable {
     }
     func viewForZooming(in scrollView:UIScrollView)->UIView? {canvas}
     @objc private func watchPinch(_ gesture:UIPinchGestureRecognizer){
+        if gesture.state == .began { needsSettlement=false }
         if gesture.state == .cancelled || gesture.state == .failed || gesture.state == .ended {
-            DispatchQueue.main.async{[weak self] in
-                guard let self,!self.disposed,!self.isZooming else{return}
-                self.settle()
-            }
+            needsSettlement=true
+            setNeedsLayout()
         }
     }
     @objc private func toggle(){config.onTap()}
@@ -121,24 +122,34 @@ struct ChapterCanvas: UIViewRepresentable {
         settle()
     }
     func settle(){
-        guard !changing else{return}
+        guard !changing,!disposed else{return}
+        needsSettlement=false
         let z=ReaderGeometry.scale(zoomScale)
-        let y=contentOffset.y/zoomScale
+        let centerY=(contentOffset.y+bounds.height/2)/zoomScale
         changing=true
         if z != zoomScale {setZoomScale(z,animated:false)}
-        contentOffset=ReaderGeometry.offset(CGPoint(x:contentOffset.x,y:y*z),size:canvas.bounds.size,window:bounds.size,scale:z)
+        contentOffset=ReaderGeometry.offset(CGPoint(x:contentOffset.x,y:centerY*z-bounds.height/2),size:canvas.bounds.size,window:bounds.size,scale:z)
         changing=false
-        if dirty {setNeedsLayout()}
+        if dirty || lastSize != bounds.size {setNeedsLayout()}
         refresh()
+    }
+    private func firstVisible(_ y:CGFloat)->Int {
+        var lo=0, hi=frames.count
+        while lo < hi {
+            let mid=(lo+hi)/2
+            if frames[mid].maxY <= y {lo=mid+1} else {hi=mid}
+        }
+        return lo
     }
     private func location()->(Int,CGFloat){
         let y=max(0,contentOffset.y/zoomScale)
-        let i=frames.firstIndex{$0.maxY>y} ?? max(0,frames.count-1)
+        let i=min(firstVisible(y),max(0,frames.count-1))
         guard frames.indices.contains(i) else{return (0,0)}
         return (i,max(0,min(1,(y-frames[i].minY)/max(1,frames[i].height))))
     }
     override func layoutSubviews(){
         super.layoutSubviews()
+        if needsSettlement && !isZooming && !changing { settle() }
         guard !disposed,!changing,bounds.width>0,bounds.height>0,!isZooming,
               lastSize != bounds.size || dirty else{return}
         changing=true;dirty=false
@@ -179,7 +190,10 @@ struct ChapterCanvas: UIViewRepresentable {
             jobs.removeValue(forKey:i)?.cancel()
             views.removeValue(forKey:i)?.removeFromSuperview()
         }
-        for i in frames.indices where frames[i].intersects(extent) && views[i]==nil{
+        let start=firstVisible(extent.minY)
+        for i in start..<frames.count {
+            if frames[i].minY >= extent.maxY {break}
+            guard views[i]==nil,frames[i].intersects(extent) else{continue}
             let v=UIImageView(frame:frames[i]);v.contentMode = .scaleAspectFit
             v.backgroundColor=UIColor(MWTheme.surface);v.isUserInteractionEnabled=true
             let spinner=UIActivityIndicatorView(style:.medium);spinner.startAnimating();v.addSubview(spinner)
@@ -207,7 +221,7 @@ struct ChapterCanvas: UIViewRepresentable {
                 }
             }
         }
-        guard config.vertical,!isZooming else{return}
+        guard config.vertical,!isZooming,pending==nil else{return}
         let (i,_)=location()
         if lastPage != i+1 {
             lastPage=i+1

@@ -27,12 +27,12 @@ struct AuthenticationView: View {
     @State private var covers: [UIImage] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             masthead.id("auth-hero")
-            Text(registering ? "Aramıza katıl" : "Hikâyene devam et")
+            Text(secondFactor ? "Girişini doğrula" : registering ? "Aramıza katıl" : "Hikâyene devam et")
                 .font(MWType.screen).fixedSize(horizontal:false,vertical:true)
-            Text(registering ? "Favorilerini tek bir yerde topla." : "Favorilerin ve kaldığın bölümler seni bekliyor.")
-                .font(MWType.body).foregroundStyle(MWTheme.muted).padding(.top,-8)
+            Text(secondFactor ? "Doğrulama veya kurtarma kodunu gir." : registering ? "Favorilerini tek bir yerde topla." : "Kaldığın bölümden okumaya devam et.")
+                .font(MWType.secondary).foregroundStyle(MWTheme.muted).padding(.top,-6)
             fields.disabled(busy)
             if let message {
                 Text(message).font(MWType.secondary).foregroundStyle(MWTheme.danger)
@@ -67,9 +67,9 @@ struct AuthenticationView: View {
             }
         }
         .task(id:focus) {
-            guard !registering, focus == .password || focus == .code else { return }
+            guard focus == .password || focus == .code || focus == .repeatPassword else { return }
             do { try await Task.sleep(nanoseconds:350_000_000) } catch { return }
-            scroll.scrollTo("auth-submit", anchor:.bottom)
+            scroll.scrollTo(registering ? "confirm-field" : "auth-submit", anchor:.bottom)
         }
         .onChange(of:message) { value in
             if let value { UIAccessibility.post(notification:.announcement,argument:value) }
@@ -93,13 +93,13 @@ struct AuthenticationView: View {
                                     .frame(width:max(115,geo.size.width * 1.27 / CGFloat(covers.count)),height:geo.size.height+86)
                                     .clipShape(RoundedRectangle(cornerRadius:14)).offset(y:i.isMultiple(of:2) ? -26 : 8)
                             }
-                        }.rotationEffect(.degrees(-13))
+                        }.rotationEffect(.degrees(-9)).offset(y:12)
                     } else { Image("HomeArtwork").resizable().scaledToFill() }
                 }.clipped().accessibilityHidden(true)
                 LinearGradient(colors:[MWTheme.deep.opacity(0.12),MWTheme.soft.opacity(0.32),MWTheme.background.opacity(0.94),MWTheme.background],startPoint:.top,endPoint:.bottom)
                 Brand().padding(.leading,20).padding(.bottom,6)
             }
-        }.frame(height:focus == nil ? 174 : 54).padding(.horizontal,-20).padding(.top,-20)
+        }.frame(height:focus == nil ? (registering ? 116 : 156) : 48).padding(.horizontal,-20).padding(.top,-20)
     }
 
     private func row<Content:View>(_ id: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {
@@ -146,7 +146,7 @@ struct AuthenticationView: View {
         secret(.password,"Şifre",$password,$visible)
         if registering {
             hint(password.utf8.count > 72 ? "Şifre 72 baytı geçemez." : "En az 8 karakter kullan.", !validPassword && !password.isEmpty)
-            secret(.repeatPassword,"Şifreyi tekrar gir",$confirmation,$confirmVisible)
+            secret(.repeatPassword,"Şifreyi tekrar gir",$confirmation,$confirmVisible).id("confirm-field")
             if !confirmation.isEmpty && !matches { hint("Şifreler eşleşmiyor.",true) }
             Toggle("Kullanım koşullarını kabul ediyorum",isOn:$accepted).font(MWType.secondary).tint(MWTheme.purple)
             Link("Kullanım koşullarını oku",destination:URL(string:"https://manhwelia.com/legal#terms")!).font(MWType.secondary)

@@ -133,7 +133,7 @@ struct ReaderView: View {
                     Button{showChapters=true}label:{
                         VStack(spacing:1){
                             Text(data.series.title).font(MWType.chapter).lineLimit(1).foregroundStyle(MWTheme.muted)
-                            Text("Bölüm "+data.chapter.chapterNumber.formatted()+" ⌄").font(MWType.button).lineLimit(1).foregroundStyle(MWTheme.ink)
+                            HStack(spacing:5){Text("Bölüm "+data.chapter.chapterNumber.formatted());Image(systemName:"chevron.down").font(MWType.chapter)}.font(MWType.button).lineLimit(1).foregroundStyle(MWTheme.ink)
                         }
                     }
                 }
@@ -153,7 +153,7 @@ struct ReaderView: View {
         .task(id: activeSlug) { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) }
         .task(id:"\(keepAwake)-\(phase)"){UIApplication.shared.isIdleTimerDisabled=keepAwake && phase == .active}
         .onDisappear{UIApplication.shared.isIdleTimerDisabled=false}
-        .onChange(of:layout){_ in zoomed=false;jumpID=UUID()}
+        .onChange(of:layout){_ in zoomed=false;endVisible=false}
         .onChange(of:direction){_ in zoomed=false}
         .onChange(of:loadedPages){_ in checkEnd()}
     }
@@ -214,7 +214,7 @@ struct ReaderView: View {
             onPosition:{n in if data?.chapter.id==reader.chapter.id{scheduleProgress(page:n,count:images.count)}},
             ready:{loadedPages.insert($0)},limit:{if loadedPages.isEmpty{downloadLimited=true}},
             end:{endVisible=$0;checkEnd()},footer:AnyView(chapterEnd(reader).environmentObject(api)))
-            .id(reader.chapter.id)
+            .id(api.storageKey("position-"+reader.chapter.id))
     }
 
     private func single(_ page:ChapterImage)->some View{
@@ -222,7 +222,7 @@ struct ReaderView: View {
                       speed:0,doubleTap:doubleTap,magnification:magnification,zoomChanged:{zoomed=$0},
                       onTap:{showControls.toggle()},onPosition:{_ in},ready:{loadedPages.insert($0)},
                       limit:{if loadedPages.isEmpty{downloadLimited=true}},end:{_ in},footer:nil)
-            .id(page.id+layout+direction)
+            .id((data?.chapter.id ?? chapter.id)+"-"+page.id+layout+direction)
     }
 
     private func pagedReader(_ reader: ReaderPayload) -> some View {

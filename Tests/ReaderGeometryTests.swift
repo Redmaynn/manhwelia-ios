@@ -14,6 +14,18 @@ final class ReaderGeometryTests:XCTestCase {
         v.contentOffset.y=y
         v.setZoomScale(4,animated:false)
         v.contentOffset=CGPoint(x:500,y:y*4)
+        for _ in 0..<10 {
+            v.setZoomScale(4,animated:false)
+            v.setZoomScale(1.04,animated:false)
+            v.contentOffset=CGPoint(x:6,y:(y+380)*v.zoomScale-380)
+            v.settle()
+            XCTAssertEqual(v.contentOffset.y,y,accuracy:1)
+            XCTAssertEqual(v.contentOffset.x,0,accuracy:0.01)
+            v.contentOffset.y+=100
+            XCTAssertEqual(v.contentOffset.y,y+100,accuracy:1)
+        }
+        v.setZoomScale(4,animated:false)
+        v.contentOffset=CGPoint(x:500,y:y*4)
         v.dispose()
         let reopened=PageViewport(c)
         reopened.frame=v.frame
