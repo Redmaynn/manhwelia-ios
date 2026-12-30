@@ -52,7 +52,7 @@ struct HomeView: View {
                     NavigationLink { AccountView() } label: {
                         if let path = api.user?.avatarUrl {
                             RemoteArtwork(url: api.url(path)).frame(width:32,height:32).clipShape(Circle())
-                        } else { Image(systemName:"person.crop.circle").font(MWType.screen).frame(width:44,height:44) }
+                        } else { Image(systemName:"person.crop.circle").foregroundStyle(MWTheme.lavender).font(MWType.screen).frame(width:44,height:44) }
                     }.accessibilityLabel("Profilim")
                 }.padding(.horizontal,18)
                 .padding(.vertical, 4)
@@ -161,7 +161,7 @@ struct HomeView: View {
                             HStack(spacing: 12) {
                                 CoverView(path: item.coverUrl, width: 68)
                                 VStack(alignment: .leading, spacing: 7) {
-                                    Text(item.seriesTitle).font(MWType.card).lineLimit(2)
+                                    Text(item.seriesTitle).font(MWType.card).lineLimit(2).multilineTextAlignment(.leading).minimumScaleFactor(0.87)
                                     Text("Bölüm \(item.chapterNumber.formatted())").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                                     if api.progress(for: item.chapterId) > 0 {
                                         ProgressView(value: api.progressFraction(for: item.chapterId)).tint(MWTheme.purple)
@@ -171,7 +171,7 @@ struct HomeView: View {
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName:"play.circle.fill").font(MWType.screen).foregroundStyle(MWTheme.lavender)
-                            }.padding(8).frame(width: 258, alignment: .leading)
+                            }.padding(8).frame(width: 286, alignment: .leading)
                              .background(LinearGradient(colors:[MWTheme.raised,MWTheme.surface],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:16))
                         }.buttonStyle(PressFeedback())
                     }

@@ -87,7 +87,7 @@ struct AuthenticationView: View {
             ZStack(alignment:.bottomLeading) {
                 Color.clear.overlay {
                     if covers.count >= 3 {
-                        HStack(spacing:10) {
+                        HStack(spacing:8) {
                             ForEach(covers.indices,id:\.self) { i in
                                 Image(uiImage:covers[i]).resizable().scaledToFill()
                                     .frame(width:max(115,geo.size.width * 1.27 / CGFloat(covers.count)),height:geo.size.height+86)
@@ -99,7 +99,7 @@ struct AuthenticationView: View {
                 LinearGradient(colors:[MWTheme.deep.opacity(0.12),MWTheme.soft.opacity(0.32),MWTheme.background.opacity(0.94),MWTheme.background],startPoint:.top,endPoint:.bottom)
                 Brand().padding(.leading,20).padding(.bottom,6)
             }
-        }.frame(height:focus == nil ? 186 : 58).padding(.horizontal,-20).padding(.top,-20)
+        }.frame(height:focus == nil ? 174 : 54).padding(.horizontal,-20).padding(.top,-20)
     }
 
     private func row<Content:View>(_ id: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {

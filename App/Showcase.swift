@@ -104,7 +104,7 @@ struct Showcase: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .simultaneousGesture(TapGesture().onEnded { paused = true })
-            .frame(height: vertical == .compact ? 252 : (horizontal == .regular ? 480 : 414))
+            .frame(height: vertical == .compact ? 252 : (horizontal == .regular ? 480 : 406))
 
             if items.count > 1 {
                 HStack(spacing: 6) {
@@ -114,8 +114,8 @@ struct Showcase: View {
                             withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { index = i }
                         } label: {
                             Capsule().fill(index == i ? MWTheme.purple : MWTheme.muted.opacity(0.45))
-                                .frame(width: index == i ? 19 : 5, height: 5)
-                                .frame(minWidth: 20, minHeight: 28)
+                                .frame(width: index == i ? 23 : 6, height: 5)
+                                .frame(minWidth: 15, minHeight: 28)
                         }.buttonStyle(.plain).accessibilityLabel("Vitrin \(i + 1)")
                     }
                     Button { paused.toggle() } label: {
@@ -168,7 +168,7 @@ struct SpotlightSlide: View {
     var body: some View {
         GeometryReader { geo in
             let compact = geo.size.height < 280
-            let artHeight = compact ? geo.size.height : geo.size.height * 0.76
+            let artHeight = compact ? geo.size.height : geo.size.height * 0.68
             ZStack(alignment: .bottom) {
                 MWTheme.background
                 Group {
@@ -178,13 +178,13 @@ struct SpotlightSlide: View {
                     RemoteArtwork(url: imageURL, fallback: api.url(item.coverUrl), focusX: banner.focusX, focusY: banner.focusY, zoom: banner.zoom)
                 }
                 }.frame(width:geo.size.width,height:artHeight).clipped()
-                    .mask(LinearGradient(stops:[.init(color:.white,location:0.58),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom))
+                    .mask(LinearGradient(stops:[.init(color:.white,location:0.43),.init(color:.white.opacity(0.24),location:0.79),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom))
                     .frame(height:geo.size.height,alignment:.top)
                 LinearGradient(colors: [MWTheme.background.opacity(banner.shade), MWTheme.soft.opacity(banner.shade * 0.35), .clear], startPoint: gradientStart, endPoint: gradientEnd)
                 LinearGradient(colors: [.clear,.clear,MWTheme.background.opacity(0.95)], startPoint:.top,endPoint:.bottom)
                 VStack(alignment: alignment, spacing: compact ? 4 : 8) {
                     if !banner.tag.isEmpty {
-                        Text(banner.tag).font(MWType.chapter).tracking(0.3)
+                        Label(banner.tag,systemImage:"sparkle").font(MWType.chapter).foregroundStyle(MWTheme.lavender)
                             .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.52), in: Capsule())
                     }
                     if let localLogo {
@@ -199,7 +199,7 @@ struct SpotlightSlide: View {
                         if banner.showRating, let rating = item.ratingAvg {
                             Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill").foregroundStyle(MWTheme.gold)
                         }
-                        if let kind = item.type, !kind.isEmpty { Text(kind) }
+                        if let kind = item.type, !kind.isEmpty { Text(kind).foregroundStyle(MWTheme.lavender) }
                         if let status = item.status, !status.isEmpty { Text(status) }
                         if banner.showChapter, let number = api.latestNumber(item.id) { Text("Bölüm \(number.formatted())") }
                     }.font(MWType.chapter).lineLimit(1).minimumScaleFactor(0.75)

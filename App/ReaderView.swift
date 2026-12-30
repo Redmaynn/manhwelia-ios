@@ -128,6 +128,16 @@ struct ReaderView: View {
         .navigationTitle(data.map { "\($0.series.title) · Bölüm \($0.chapter.chapterNumber.formatted())" } ?? chapter.label)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement:.principal){
+                if let data{
+                    Button{showChapters=true}label:{
+                        VStack(spacing:1){
+                            Text(data.series.title).font(MWType.chapter).lineLimit(1).foregroundStyle(MWTheme.muted)
+                            Text("Bölüm "+data.chapter.chapterNumber.formatted()+" ⌄").font(MWType.button).lineLimit(1).foregroundStyle(MWTheme.ink)
+                        }
+                    }
+                }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { showComments = true } label: { Image(systemName: "text.bubble") }.accessibilityLabel("Yorumlar")
 
@@ -182,8 +192,8 @@ struct ReaderView: View {
                     previewPage = nil
                     jump(to: Int(target))
                 }
-            }).disabled(images.count < 2).tint(MWTheme.mint).accessibilityLabel("Sayfaya git")
-            Text(previewPage == nil ? "\(100 * page / max(1, images.count))%" : "s. \(page)")
+            }).disabled(images.count < 2).tint(MWTheme.purple).accessibilityLabel("Sayfaya git")
+            Text(previewPage == nil ? "%\(Int((100 * Double(page) / Double(max(1,images.count))).rounded()))" : "s. \(page)")
                 .font(MWType.chapter.monospacedDigit()).frame(minWidth: 44)
         }.padding(.horizontal, 12)
     }
@@ -353,6 +363,7 @@ struct ReaderSettingsView: View {
                 }
                 if layout != "vertical" { Picker("Sayfa yönü", selection: $direction) { Text("Sağdan sola").tag("rtl"); Text("Soldan sağa").tag("ltr") } }
                 } header: { Label("Sayfa düzeni",systemImage:"rectangle.split.2x1") }
+                .listRowBackground(MWTheme.surface)
                 Section {
                 if layout == "vertical" {
                     Toggle("Otomatik kaydırma", isOn: $autoScroll)
@@ -361,6 +372,7 @@ struct ReaderSettingsView: View {
                 }
                 Toggle("Sonraki bölümü otomatik aç",isOn:$autoNext)
                 } header: { Label("Hareket",systemImage:"arrow.up.and.down") }
+                .listRowBackground(MWTheme.surface)
                 Section {
                 Toggle("Tam ekranda aç",isOn:$immersive)
                 VStack(alignment: .leading) {
@@ -372,6 +384,7 @@ struct ReaderSettingsView: View {
                 if doubleTap {Slider(value:$magnification,in:1.5...4,step:0.25){ Text("Yakınlaştırma") } minimumValueLabel:{Text("1,5×")} maximumValueLabel:{Text(magnification.formatted()+"×")} }
                 Picker("Arka plan", selection: $background) { Text("Gece").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
                 } header: { Label("Ekran",systemImage:"sun.max") } footer: { Text("Kontrolleri açmak için sayfaya bir kez dokun.") }
+                .listRowBackground(MWTheme.surface)
             }
             .scrollContentBackground(.hidden).background(MWTheme.background)
             .font(MWType.body).textCase(nil).navigationTitle("Okuyucu ayarları").navigationBarTitleDisplayMode(.inline)

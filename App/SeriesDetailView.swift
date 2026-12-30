@@ -102,7 +102,7 @@ struct SeriesDetailView: View {
             } else {
                 LinearGradient(colors: [coverTint.opacity(0.55), MWTheme.background], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
-            LinearGradient(colors: [.clear, coverTint.opacity(0.32),MWTheme.background.opacity(0.92), MWTheme.background],startPoint: .top,endPoint: .bottom)
+            LinearGradient(colors: [.clear, coverTint.opacity(0.36),MWTheme.background.opacity(0.96), MWTheme.background],startPoint: .top,endPoint: .bottom)
             HStack(alignment: .bottom,spacing: 14) {
                 SeriesCover(path:series.coverUrl,width:116,onColor:{coverTint=$0})
                     .shadow(color:.black.opacity(0.4),radius:8,y:5)
@@ -125,12 +125,39 @@ struct SeriesDetailView: View {
                         }
                     }
                 VStack(alignment: .leading,spacing: 8) {
-                    if let status = series.status { Text(status).font(MWType.chapter).foregroundStyle(MWTheme.mint) }
-                    Text(series.title).font(MWType.screen).tracking(-0.6).minimumScaleFactor(0.8).lineLimit(4)
+                    if let status = series.status { Text(status).font(MWType.chapter).foregroundStyle(MWTheme.mint).padding(.horizontal,8).padding(.vertical,5).background(MWTheme.soft.opacity(0.9),in:Capsule()) }
+                    Text(series.title).font(MWType.screen).tracking(-0.6).shadow(color:.black,radius:4,y:1).minimumScaleFactor(0.8).lineLimit(4)
                     Text(series.topics.prefix(3).joined(separator: " • ")).font(MWType.chapter).foregroundStyle(MWTheme.muted)
                 }
             }.padding(14)
         }.frame(minHeight: 302,alignment:.bottom).padding(.horizontal,-16)
+    }
+
+    @State private var shelfStatus:String?
+    private var shelfMenu:some View{
+        let key=api.storageKey("shelves")
+        return Menu{
+            ForEach(["Okuyorum","Daha Sonra","Tamamlananlar"],id:\.self){choice in
+                Button{
+                    var states=UserDefaults.standard.dictionary(forKey:key) as? [String:String] ?? [:]
+                    states[series.id]=choice
+                    UserDefaults.standard.set(states,forKey:key)
+                    shelfStatus=choice
+                }label:{Label(choice,systemImage:shelfStatus==choice ? "checkmark.circle.fill":"circle")}
+            }
+            if shelfStatus != nil{
+                Button("Raftan kaldır",role:.destructive){
+                    var states=UserDefaults.standard.dictionary(forKey:key) as? [String:String] ?? [:]
+                    states.removeValue(forKey:series.id)
+                    UserDefaults.standard.set(states,forKey:key)
+                    shelfStatus=nil
+                }
+            }
+        }label:{
+            Image(systemName:shelfStatus==nil ? "books.vertical":"books.vertical.fill")
+                .frame(width:44,height:44).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:12))
+        }.accessibilityLabel("Okuma durumunu değiştir")
+        .onAppear{shelfStatus=UserDefaults.standard.dictionary(forKey:key)?[series.id] as? String}
     }
 
     private var actions: some View {
@@ -144,6 +171,7 @@ struct SeriesDetailView: View {
                 }.buttonStyle(.plain).accessibilityIdentifier("series-read")
             }
             SaveButton(item: series)
+            shelfMenu
             Button { showComments = true } label: {
                 Image(systemName: "text.bubble.fill").frame(width: 46,height: 46).background(MWTheme.surface,in: Circle())
             }.accessibilityLabel("Seri yorumları")
@@ -180,7 +208,7 @@ struct SeriesDetailView: View {
                                 .frame(width: 32,height: 32).background(MWTheme.surface,in: Circle())
                             VStack(alignment: .leading,spacing: 5) {
                                 Text(chapter.label).font(MWType.button).lineLimit(1)
-                                if let date = chapter.addedDate { Text(date.prefix(10)).font(MWType.chapter).foregroundStyle(MWTheme.muted) }
+                                if let date = chapter.addedDate { Text(date).font(MWType.chapter).foregroundStyle(MWTheme.muted) }
                                 if api.progress(for: chapter.id) > 0 {
                                     ProgressView(value: api.progressFraction(for: chapter.id)).tint(MWTheme.mint)
                                     Text(api.progressFraction(for: chapter.id) >= 1 ? "Son sayfaya ulaşıldı" : "Sayfa \(api.progress(for: chapter.id))").font(MWType.chapter).foregroundStyle(MWTheme.muted)

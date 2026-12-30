@@ -87,7 +87,7 @@ struct StudioAssets:View{
                 if let config{
                     ForEach(config.items){banner in
                         if let item=rows.first(where:{Int($0.id)==banner.seriesId}){
-                            if preview{SpotlightSlide(banner:banner,item:item,interactive:false).frame(height:414).clipShape(RoundedRectangle(cornerRadius:12))}
+                            if preview{SpotlightSlide(banner:banner,item:item,interactive:false).frame(height:406).clipShape(RoundedRectangle(cornerRadius:12))}
                             else{HStack{RemoteArtwork(url:api.url(banner.image.isEmpty ? item.bannerUrl ?? item.coverUrl:banner.image)).frame(width:105,height:65).clipShape(RoundedRectangle(cornerRadius:8));VStack(alignment:.leading){Text(banner.title.isEmpty ? item.title:banner.title);if !banner.image.isEmpty{Text(banner.image).font(MWType.chapter).lineLimit(2).textSelection(.enabled)}};Spacer()}}
                         }
                     }

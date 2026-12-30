@@ -32,7 +32,7 @@ struct SpotlightStudio: View {
                         Text("Canlı").tag("Yayında")
                     }.pickerStyle(.segmented)
                     let filtered=config.items.filter{($0.kind ?? "spotlight")==kind && (scope=="Tümü" || status($0).hasPrefix(scope))}
-                    if filtered.isEmpty { Text("Henüz banner oluşturulmadı.").foregroundStyle(MWTheme.muted) }
+                    if filtered.isEmpty { Text(scope=="Tümü" ? "Henüz banner oluşturulmadı." : "Bu durumda kayıt yok.").foregroundStyle(MWTheme.muted) }
                     ForEach(filtered) { banner in
                         Button { editing = banner } label: {
                             VStack(alignment:.leading,spacing: 10) {
@@ -151,7 +151,7 @@ private struct SpotlightEditor:View {
                 Section { ShelfHeading("Canlı önizleme")
                     if let selected{
                         SpotlightSlide(banner:banner,item:selected,interactive:false,localImage:imageBytes.flatMap{UIImage(data:$0)},localLogo:logoBytes.flatMap{UIImage(data:$0)})
-                            .frame(maxWidth:wide ? 430:330).frame(height:sourcePreview ? (banner.aspect=="21:9" ? 146:192) : 414).clipShape(RoundedRectangle(cornerRadius:12)).frame(maxWidth:.infinity)
+                            .frame(maxWidth:wide ? 430:330).frame(height:sourcePreview ? (banner.aspect=="21:9" ? 146:192) : 406).clipShape(RoundedRectangle(cornerRadius:12)).frame(maxWidth:.infinity)
                     }
                     HStack {
                         Button("Ortala"){banner.focusX=0.5;banner.focusY=0.5;banner.zoom=1}

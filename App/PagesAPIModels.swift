@@ -61,10 +61,10 @@ private struct ChapterTimestamp: Decodable {
         let single = try decoder.singleValueContainer()
         if let value = try? single.decode(Double.self), value > 0, value < 100_000_000_000_000 {
             let date = Date(timeIntervalSince1970: value > 10_000_000_000 ? value/1000 : value)
-            display = date.formatted(date:.abbreviated,time:.omitted)
+            display = date.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier:"tr_TR")))
         } else if let value = try? single.decode(String.self),
                   let date = ISO8601DateFormatter().date(from:String(value.prefix(10)) + "T12:00:00Z") {
-            display = date.formatted(date:.abbreviated,time:.omitted)
+            display = date.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier:"tr_TR")))
         } else { display = nil }
     }
 }

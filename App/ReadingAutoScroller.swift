@@ -85,7 +85,9 @@ struct ChapterCanvas: UIViewRepresentable {
         config=c;twice.isEnabled=c.doubleTap
         if let content=c.footer {footer?.rootView=content}
         if jump{
+            changing=true
             setZoomScale(1,animated:false);pending=(max(0,c.page-1),0);lastPage=c.page
+            changing=false
         }
         if jump || changed {dirty=true;setNeedsLayout()}
         if c.speed>0 && timer==nil {

@@ -62,7 +62,7 @@ struct SavedLibraryView: View {
         let rows = matches(all)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                header
+                header(all)
                 if let notice = api.libraryNotice { Text(notice).font(MWType.chapter).foregroundStyle(.orange) }
                 if let error { Button(error + " · Tekrar dene") { Task { await load() } }.font(MWType.secondary) }
                 if selection == "Tümü", search.isEmpty, !onlyNew,
@@ -81,7 +81,7 @@ struct SavedLibraryView: View {
                         }
                     }
                 } else if grid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 145 : 110), spacing: 12, alignment: .top)], spacing: 20) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 139 : 108), spacing: 12, alignment: .top)], spacing: 20) {
                         ForEach(rows) { row in cell(row, list: false) }
                     }
                 } else {
@@ -92,10 +92,10 @@ struct SavedLibraryView: View {
         .scrollDismissesKeyboard(.immediately)
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Kütüphane").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement:.principal) { Label("Kütüphane",systemImage:"books.vertical.fill").font(MWType.card).foregroundStyle(MWTheme.lavender) } }
+        .toolbar { ToolbarItem(placement:.principal) { Brand() } }
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .task(id: api.user?.id) { await load() }
-        .onAppear { history = api.localHistory() }
+        .onAppear { history = api.localHistory(); states = UserDefaults.standard.dictionary(forKey:api.storageKey("shelves")) as? [String:String] ?? [:] }
         .onChange(of: api.user?.id) { _ in history = api.localHistory(); managing = nil; search = ""; states = UserDefaults.standard.dictionary(forKey:api.storageKey("shelves")) as? [String:String] ?? [:] }
         .onChange(of: api.libraryRevision) { _ in history = api.localHistory() }
         .refreshable { api.refreshCatalog(); await api.syncLibrary(); await load() }
@@ -108,13 +108,13 @@ struct SavedLibraryView: View {
         }
     }
 
-    private var header: some View {
+    private func header(_ items:[ShelfEntry])->some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Kitaplığım").font(MWType.large).tracking(-0.8)
+                Text("Kütüphanem").font(MWType.large).tracking(-0.8)
                 Spacer()
             }
-            Text("\(entries.count) seri   ·   \(api.favoriteIDs.count) favori   ·   \(entries.filter{$0.newer}.count) güncelleme")
+            Text("\(items.count) seri   ·   \(api.favoriteIDs.count) favori   ·   \(items.filter{$0.newer}.count) güncelleme")
                 .font(MWType.body).foregroundStyle(MWTheme.muted)
             HStack {
                 Image(systemName: "magnifyingglass")

@@ -3,6 +3,29 @@ import SwiftUI
 @testable import Manhwelia
 
 final class ReaderGeometryTests:XCTestCase {
+    @MainActor func testLongChapterRestoresAnchorWithoutZoom(){
+        let key="reader-test-"+UUID().uuidString
+        defer{UserDefaults.standard.removeObject(forKey:key)}
+        let c=ChapterCanvas(urls:Array(repeating:nil,count:500),page:35,jump:UUID(),key:key,vertical:true,gap:0,speed:0,doubleTap:true,magnification:2.5,zoomChanged:{_ in},onTap:{},onPosition:{_ in},ready:{_ in},limit:{},end:{_ in},footer:nil)
+        let v=PageViewport(c)
+        v.frame=CGRect(x:0,y:0,width:390,height:760)
+        v.setNeedsLayout();v.layoutIfNeeded()
+        let y=v.contentOffset.y+150
+        v.contentOffset.y=y
+        v.setZoomScale(4,animated:false)
+        v.contentOffset=CGPoint(x:500,y:y*4)
+        v.dispose()
+        let reopened=PageViewport(c)
+        reopened.frame=v.frame
+        reopened.setNeedsLayout();reopened.layoutIfNeeded()
+        XCTAssertEqual(reopened.zoomScale,1)
+        XCTAssertEqual(reopened.contentOffset.x,0)
+        XCTAssertEqual(reopened.contentOffset.y,y,accuracy:1)
+        let mounted=reopened.subviews.flatMap{$0.subviews}.filter{$0 is UIImageView}
+        XCTAssertLessThan(mounted.count,10)
+        reopened.dispose()
+    }
+
     @MainActor func testZoomAndLayout() throws {
         for width:CGFloat in [320,360,390,430] {
             let size=CGSize(width:width,height:9000)

@@ -28,7 +28,6 @@ struct CatalogView: View {
         }
         if order == "A–Z" { list.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending } }
         if order == "Popüler" { let index=api.popularityIndex();list.sort{(index[$0.id] ?? 0) > (index[$1.id] ?? 0)} }
-        if order == "Güncel" { let dates=Dictionary(list.map{($0.id,api.latestDate($0.id) ?? "")},uniquingKeysWith:max); list.sort{(dates[$0.id] ?? "") > (dates[$1.id] ?? "")} }
         if order == "Yeni" { list.sort { (Int($0.id) ?? 0) > (Int($1.id) ?? 0) } }
         if order == "Puan" { list.sort { ($0.ratingAvg ?? -1) > ($1.ratingAvg ?? -1) } }
         return list
@@ -50,7 +49,7 @@ struct CatalogView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("Keşfet").font(MWType.large)
+                    Text("Keşfet").font(MWType.large).tracking(-0.7)
                     Spacer()
                     if !matches.isEmpty {
                         Button { surprise = matches.randomElement() } label: {
