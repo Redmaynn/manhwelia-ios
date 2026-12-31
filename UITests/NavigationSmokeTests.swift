@@ -41,6 +41,7 @@ final class NavigationSmokeTests: XCTestCase {
         tabs.buttons["Hesap"].tap()
         XCTAssertTrue(app.navigationBars["Hesap"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Manhwelia Studio"].exists)
+        app.buttons["Ayarlar"].tap()
         let settings = app.buttons["Okuma tercihleri"]
         for _ in 0..<6 where !settings.isHittable { app.swipeUp() }
         XCTAssertTrue(settings.isHittable)

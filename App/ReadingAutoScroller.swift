@@ -28,6 +28,10 @@ struct ChapterCanvas: UIViewRepresentable {
     let limit:()->Void
     let end:(Bool)->Void
     let footer:AnyView?
+    var breaks:[Int:AnyView] = [:]
+    var initialRatio:CGFloat? = nil
+    var onBreak:(Int)->Void = {_ in}
+    var onAnchor:(Int,CGFloat)->Void = {_,_ in}
     func makeUIView(context:Context)->PageViewport { PageViewport(self) }
     func updateUIView(_ view:PageViewport,context:Context){view.update(self)}
     static func dismantleUIView(_ view:PageViewport, coordinator:()){view.dispose()}
@@ -41,6 +45,7 @@ struct ChapterCanvas: UIViewRepresentable {
     private var views=[Int:UIImageView]()
     private var jobs=[Int:Task<Void,Never>]()
     private var footer:UIHostingController<AnyView>?
+    private var breakHosts=[Int:UIHostingController<AnyView>]()
     private var timer:Timer?
     private var lastSize=CGSize.zero
     private var changing=false, dirty=false, disposed=false, atEnd=false
@@ -65,12 +70,12 @@ struct ChapterCanvas: UIViewRepresentable {
         for tap in [once,twice]{tap.delegate=self;addGestureRecognizer(tap)}
         if let content=c.footer{
             let host=UIHostingController(rootView:content)
-            host.view.backgroundColor = .clear;canvas.addSubview(host.view);footer=host
+            host.sizingOptions = [.intrinsicContentSize];host.view.backgroundColor = .clear;canvas.addSubview(host.view);footer=host
         }
         if c.vertical {
             let saved=UserDefaults.standard.array(forKey:c.key) as? [Double]
             let ratio=saved?.count == 2 && saved?.first == Double(c.page) ? saved?[1] ?? 0 : 0
-            pending=(max(0,c.page-1),CGFloat(ratio))
+            pending=(max(0,c.page-1),c.initialRatio ?? CGFloat(ratio))
         }
         pinchGestureRecognizer?.addTarget(self,action:#selector(watchPinch(_:)))
         update(c)
@@ -78,12 +83,20 @@ struct ChapterCanvas: UIViewRepresentable {
     required init?(coder:NSCoder){fatalError()}
     func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer, shouldReceive touch:UITouch)->Bool{
         if touch.view is UIControl{return false}
+        if breakHosts.values.contains(where:{$0.view.bounds.contains(touch.location(in:$0.view))}) {return false}
         guard let footer else{return true}
         return !footer.view.bounds.contains(touch.location(in:footer.view))
     }
     func update(_ c:ChapterCanvas){
         let jump=c.jump != config.jump, changed=c.gap != config.gap
+        let appended=c.urls.count != config.urls.count
         config=c;twice.isEnabled=c.doubleTap
+        for (index,content) in c.breaks {
+            if let host=breakHosts[index] {host.rootView=content} else {
+                let host=UIHostingController(rootView:content);host.sizingOptions=[.intrinsicContentSize];host.view.backgroundColor = .clear;canvas.addSubview(host.view);breakHosts[index]=host;dirty=true
+            }
+        }
+        if appended || dirty {dirty=true;setNeedsLayout()}
         if let content=c.footer {footer?.rootView=content}
         if jump{
             needsSettlement=false
@@ -149,10 +162,20 @@ struct ChapterCanvas: UIViewRepresentable {
     }
     override func layoutSubviews(){
         super.layoutSubviews()
+        if bounds.width>0,!isZooming {
+            for host in breakHosts.values {let h=host.sizeThatFits(in:CGSize(width:bounds.width,height:10000)).height;if abs(h-host.view.frame.height)>1 {dirty=true}}
+        }
+        if let host=footer, bounds.width>0, !isZooming {
+            let desired=max(274,host.sizeThatFits(in:CGSize(width:bounds.width,height:10000)).height)
+            if abs(desired-host.view.frame.height)>1 {dirty=true}
+        }
         if needsSettlement && !isZooming && !changing { settle() }
         guard !disposed,!changing,bounds.width>0,bounds.height>0,!isZooming,
               lastSize != bounds.size || dirty else{return}
         changing=true;dirty=false
+        let oldY=contentOffset.y/zoomScale
+        let breakAnchor=breakHosts.first{ $0.value.view.frame.minY <= oldY && oldY < $0.value.view.frame.maxY }.map{($0.key,oldY-$0.value.view.frame.minY)}
+        let explicitJump=pending != nil
         let anchor=pending ?? location()
         pending=nil
         let z=zoomScale, x=contentOffset.x
@@ -164,17 +187,23 @@ struct ChapterCanvas: UIViewRepresentable {
             let ratio=ratios[i] ?? config.urls[i].flatMap{ArtworkCache.shared.aspectRatio(for:$0)} ?? 0.56
             let rect=CGRect(x:0,y:y,width:w,height:round(w/max(0.0001,ratio)))
             y=rect.maxY+config.gap
+            if let host=breakHosts[i+1] {
+                let h=host.sizeThatFits(in:CGSize(width:w,height:10000)).height
+                host.view.frame=CGRect(x:0,y:y,width:w,height:h);y+=h
+            }
             return rect
         }
         if let host=footer {
-            let h=max(274,host.sizeThatFits(in:CGSize(width:w,height:2000)).height)
+            let h=max(274,host.sizeThatFits(in:CGSize(width:w,height:10000)).height)
             host.view.frame=CGRect(x:0,y:y,width:w,height:h);y+=h
         }
         canvas.bounds=CGRect(x:0,y:0,width:w,height:max(y,bounds.height))
         canvas.center=CGPoint(x:w*z/2,y:canvas.bounds.height*z/2)
         contentSize=CGSize(width:w*z,height:canvas.bounds.height*z)
         for (i,v) in views {v.frame=frames[i]}
-        if frames.indices.contains(anchor.0){
+        if !explicitJump,let (index,offset)=breakAnchor,let host=breakHosts[index] {
+            contentOffset=ReaderGeometry.offset(CGPoint(x:x,y:(host.view.frame.minY+offset)*z),size:canvas.bounds.size,window:bounds.size,scale:z)
+        } else if frames.indices.contains(anchor.0){
             let frame=frames[anchor.0]
             contentOffset=ReaderGeometry.offset(CGPoint(x:x,y:(frame.minY+frame.height*anchor.1)*z),size:canvas.bounds.size,window:bounds.size,scale:z)
         }
@@ -222,17 +251,28 @@ struct ChapterCanvas: UIViewRepresentable {
             }
         }
         guard config.vertical,!isZooming,pending==nil else{return}
-        let (i,_)=location()
+        let visibleBreak=breakHosts.first(where:{$0.value.view.frame.minY < visible.maxY && $0.value.view.frame.maxY > visible.minY})
+        if let (index,_)=visibleBreak {
+            if !atEnd {DispatchQueue.main.async{[weak self] in self?.config.onBreak(index)}}
+        }
+        let (i,fraction)=location()
+        if visibleBreak != nil {
+            if let (index,host)=visibleBreak,visible.minY >= host.view.frame.minY {
+                if lastPage != index {lastPage=index;DispatchQueue.main.async{[weak self] in self?.config.onPosition(index)}}
+                if !atEnd {atEnd=true;DispatchQueue.main.async{[weak self] in self?.config.end(true)}}
+                return
+            }
+        }
         if lastPage != i+1 {
             lastPage=i+1
             DispatchQueue.main.async{[weak self] in guard let self,!self.disposed,self.lastPage==i+1 else{return};self.config.onPosition(i+1)}
         }
-        let bottom=footer.map{$0.view.frame.minY<visible.maxY} ?? false
+        let bottom=visibleBreak != nil || (footer.map{$0.view.frame.minY<visible.maxY} ?? false)
         if bottom != atEnd {
             atEnd=bottom
             DispatchQueue.main.async{[weak self] in guard let self,!self.disposed else{return};self.config.end(bottom)}
         }
-        if Date.timeIntervalSinceReferenceDate-lastWrite>0.6 {save()}
+        if Date.timeIntervalSinceReferenceDate-lastWrite>0.6 {save();let p=i+1;DispatchQueue.main.async{[weak self] in self?.config.onAnchor(p,fraction)}}
     }
     private func save(){
         guard config.vertical,!frames.isEmpty,pending==nil else{return}
@@ -242,6 +282,6 @@ struct ChapterCanvas: UIViewRepresentable {
     }
     func dispose(){
         save();disposed=true;timer?.invalidate();timer=nil;delegate=nil
-        jobs.values.forEach{$0.cancel()};jobs.removeAll();views.removeAll();footer=nil
+        jobs.values.forEach{$0.cancel()};jobs.removeAll();views.removeAll();footer=nil;breakHosts.removeAll()
     }
 }

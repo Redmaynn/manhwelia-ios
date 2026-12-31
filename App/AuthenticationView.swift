@@ -29,9 +29,9 @@ struct AuthenticationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             masthead.id("auth-hero")
-            Text(secondFactor ? "Girişini doğrula" : registering ? "Aramıza katıl" : "Hikâyene devam et")
+            Text(secondFactor ? "Girişini doğrula" : registering ? "Aramıza katıl" : "Tekrar hoş geldin")
                 .font(MWType.screen).fixedSize(horizontal:false,vertical:true)
-            Text(secondFactor ? "Doğrulama veya kurtarma kodunu gir." : registering ? "Favorilerini tek bir yerde topla." : "Kaldığın bölümden okumaya devam et.")
+            Text(secondFactor ? "Doğrulama veya kurtarma kodunu gir." : registering ? "Favorilerini tek bir yerde topla." : "Kütüphanene ve okuma geçmişine erişmek için giriş yap.")
                 .font(MWType.secondary).foregroundStyle(MWTheme.muted).padding(.top,-6)
             fields.disabled(busy)
             if let message {
@@ -96,7 +96,7 @@ struct AuthenticationView: View {
                         }.rotationEffect(.degrees(-9)).offset(y:12)
                     } else { Image("HomeArtwork").resizable().scaledToFill() }
                 }.clipped().accessibilityHidden(true)
-                LinearGradient(colors:[MWTheme.deep.opacity(0.12),MWTheme.soft.opacity(0.32),MWTheme.background.opacity(0.94),MWTheme.background],startPoint:.top,endPoint:.bottom)
+                LinearGradient(colors:[MWTheme.deep.opacity(0.12),MWTheme.soft.opacity(0.12),MWTheme.background.opacity(0.78),MWTheme.background],startPoint:.top,endPoint:.bottom)
                 Brand().padding(.leading,20).padding(.bottom,6)
             }
         }.frame(height:focus == nil ? (registering ? 116 : 156) : 48).padding(.horizontal,-20).padding(.top,-20)

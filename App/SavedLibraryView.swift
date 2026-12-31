@@ -66,7 +66,7 @@ struct SavedLibraryView: View {
                 header(all)
                 if let notice = api.libraryNotice { Text(notice).font(MWType.chapter).foregroundStyle(.orange) }
                 if let error { Button(error + " · Tekrar dene") { Task { await load() } }.font(MWType.secondary) }
-                if selection == "Tümü", search.isEmpty, !onlyNew,
+                if selection == "Tümü", search.isEmpty, !onlyNew, all.count > 1,
                    let active = all.first(where: { $0.state == "Okuyorum" && $0.recent != nil && $0.fraction < 1 }) {
                     resume(active, featured: true)
                 }
@@ -81,6 +81,8 @@ struct SavedLibraryView: View {
                             ForEach(items) { row in resume(row, featured: false) }
                         }
                     }
+                } else if rows.count == 1, let single = rows.first {
+                    if single.recent != nil { resume(single, featured: true) } else { cell(single, list: true) }
                 } else if grid {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 139 : 104), spacing: 12, alignment: .top)], spacing: 20) {
                         ForEach(rows) { row in cell(row, list: false) }
@@ -115,7 +117,7 @@ struct SavedLibraryView: View {
                 .font(MWType.chapter).foregroundStyle(MWTheme.lavender)
             HStack {
                 Image(systemName: "magnifyingglass")
-                TextField("Kütüphanede ara", text: $search)
+                TextField("Kütüphanede ara", text: $search, prompt: Text("Kütüphanede ara").foregroundColor(MWTheme.muted))
                 if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Temizle") }
             }.padding(.horizontal,14).frame(minHeight:46).background(MWTheme.soft, in: RoundedRectangle(cornerRadius: 13))
         }
@@ -170,7 +172,7 @@ struct SavedLibraryView: View {
                         Text("Bölüm \(h.chapterNumber.formatted()) · %\(Int(row.fraction*100))").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                         ProgressView(value: row.fraction).tint(MWTheme.purple)
                     } else { Text(row.state).font(MWType.chapter).foregroundStyle(MWTheme.muted) }
-                    if row.newer { Text("Yeni bölüm").font(MWType.chapter).foregroundStyle(MWTheme.mint) }
+                    if row.newer { Text("Yeni bölüm").font(MWType.chapter).foregroundStyle(MWTheme.purple) }
                 }.frame(maxWidth: .infinity,alignment: .leading)
             }.multilineTextAlignment(.leading).contentShape(Rectangle())
         }.buttonStyle(.plain).contextMenu {

@@ -14,6 +14,10 @@ struct ReaderView: View {
     @AppStorage("mw_reader_bg") private var bgChoice = "dark"
     @AppStorage("mw_reader_gap") private var pageGap = 0.0
     @State private var data: ReaderPayload?
+    @State private var stream:[ReaderPayload]=[]
+    @State private var fetchingNext=false
+    @State private var streamError:String?
+    @State private var streamIdentity=UUID()
     @State private var loading = true
     @State private var downloadLimited = false
     @State private var error: String?
@@ -33,7 +37,9 @@ struct ReaderView: View {
     @State private var chapterFilter = ""
     @State private var appliedAccountSettings = false
     @AppStorage("mw-reader-keep-awake") private var keepAwake=true
-    @AppStorage("mw-reader-auto-next") private var autoNext=false
+    @AppStorage("mw-reader-auto-complete") private var autoNext=false
+    @AppStorage("mw-inline-comments") private var inlineComments=true
+    @AppStorage("mw-reader-auto-next") private var continuous=true
     @AppStorage("mw-double-zoom") private var magnification=2.5
     @AppStorage("mw-double-tap") private var doubleTap=true
     @State private var sortAscending=true
@@ -160,7 +166,7 @@ struct ReaderView: View {
 
     private func checkEnd(){
         if let reader=data,autoNext,endVisible,loadedPages.contains(images.count),!complete,!completing {
-            Task{await finish(reader,advance:true)}
+            Task{await finish(reader,advance:false)}
         }
     }
 
@@ -206,15 +212,80 @@ struct ReaderView: View {
     }
 
     private func verticalReader(_ reader:ReaderPayload)->some View{
+        if continuous { return AnyView(continuousReader(reader)) }
         let running=autoScroll && phase == .active && !showSettings && !showComments && !showChapters && !endVisible
-        return ChapterCanvas(urls:reader.images.map{api.url($0.url)},page:currentPage,jump:jumpID,
+        return AnyView(ChapterCanvas(urls:reader.images.map{api.url($0.url)},page:currentPage,jump:jumpID,
             key:api.storageKey("position-"+reader.chapter.id),vertical:true,gap:CGFloat(pageGap),
             speed:running ? autoScrollSpeed:0,doubleTap:doubleTap,magnification:magnification,
             zoomChanged:{zoomed=$0},onTap:{showControls.toggle()},
             onPosition:{n in if data?.chapter.id==reader.chapter.id{scheduleProgress(page:n,count:images.count)}},
             ready:{loadedPages.insert($0)},limit:{if loadedPages.isEmpty{downloadLimited=true}},
             end:{endVisible=$0;checkEnd()},footer:AnyView(chapterEnd(reader).environmentObject(api)))
-            .id(api.storageKey("position-"+reader.chapter.id))
+            .id(api.storageKey("position-"+reader.chapter.id)))
+    }
+
+    private func streamLocation(_ page:Int)->(ReaderPayload,Int)? {
+        var remaining=page
+        for part in stream {
+            if remaining<=part.images.count {return (part,max(1,remaining))}
+            remaining-=part.images.count
+        }
+        return nil
+    }
+    private func continuousReader(_ reader:ReaderPayload)->some View {
+        let parts=stream.isEmpty ? [reader] : stream
+        var markers:[Int:AnyView]=[:]
+        var offset=0
+        for part in parts {
+            offset+=part.images.count
+            markers[offset]=AnyView(streamEnd(part).environmentObject(api))
+        }
+        let preceding=parts.prefix(while:{$0.chapter.id != reader.chapter.id}).reduce(0){$0+$1.images.count}
+        return ChapterCanvas(urls:parts.flatMap{$0.images.map{api.url($0.url)}},page:preceding+currentPage,jump:jumpID,
+            key:api.storageKey("stream-"+parts[0].chapter.id),vertical:true,gap:CGFloat(pageGap),
+            speed:autoScroll && phase == .active && !showSettings && !showComments && !endVisible ? autoScrollSpeed:0,
+            doubleTap:doubleTap,magnification:magnification,zoomChanged:{zoomed=$0},onTap:{showControls.toggle()},
+            onPosition:{ index in
+                guard let (part,page)=streamLocation(index) else{return}
+                if data?.chapter.id != part.chapter.id {
+                    data=part;api.recordReading(part.series,chapter:part.chapter)
+                    bookmark=UserDefaults.standard.integer(forKey:api.storageKey("bookmark-"+part.chapter.id))
+                }
+                scheduleProgress(page:page,count:part.images.count)
+            },ready:{_ in},limit:{},end:{visible in endVisible=visible;if visible {autoScroll=false}},footer:nil,
+            breaks:markers,initialRatio:CGFloat((UserDefaults.standard.array(forKey:api.storageKey("position-"+parts[0].chapter.id)) as? [Double])?.last ?? 0),onBreak:{ index in
+                guard let (part,_)=streamLocation(index) else{return}
+                if stream.last?.chapter.id==part.chapter.id {Task{await appendNext(part)}}
+            },onAnchor:{index,fraction in
+                if let (part,page)=streamLocation(index) {
+                    UserDefaults.standard.set([Double(page),Double(fraction)],forKey:api.storageKey("position-"+part.chapter.id))
+                }
+            }).id(streamIdentity)
+    }
+    private func appendNext(_ part:ReaderPayload) async {
+        guard !fetchingNext,let next=part.nextChapter,stream.last?.chapter.id==part.chapter.id else{return}
+        fetchingNext=true;streamError=nil
+        let identity=streamIdentity
+        defer{if identity==streamIdentity{fetchingNext=false}}
+        do {
+            let response=try await api.reader(seriesSlug:series.slug,chapterSlug:next.slug,recordHistory:false)
+            guard identity==streamIdentity,response.series.id==part.series.id,!stream.contains(where:{$0.chapter.id==response.chapter.id}) else{return}
+            stream.append(response)
+        } catch {if identity==streamIdentity{streamError=error.localizedDescription}}
+    }
+    private func streamEnd(_ part:ReaderPayload)->some View {
+        VStack(alignment:.leading,spacing:14) {
+            Label("Bölüm "+part.chapter.chapterNumber.formatted()+" sonu",systemImage:"book.closed").font(MWType.section)
+            if inlineComments {CommentsView(targetType:"chapter",targetId:part.chapter.id,inline:true)}
+            Divider()
+            if let next=part.nextChapter {
+                Text("Sonraki bölüm · "+next.chapterNumber.formatted()).font(MWType.section)
+                if stream.last?.chapter.id==part.chapter.id {
+                    if let streamError {Text(streamError).font(MWType.secondary);Button("Tekrar dene"){Task{await appendNext(part)}}}
+                    else {ProgressView().tint(MWTheme.purple);Text("Sonraki bölüm hazırlanıyor").font(MWType.chapter)}
+                } else {Label("Aşağı kaydırarak okumaya devam et",systemImage:"arrow.down").font(MWType.secondary)}
+            } else {Text("Güncel bölüme ulaştın.").font(MWType.card);Text("Yeni bölümler yayınlandığında okumaya devam edebilirsin.").font(MWType.secondary)}
+        }.padding(18).frame(maxWidth:.infinity,alignment:.leading).background(MWTheme.background)
     }
 
     private func single(_ page:ChapterImage)->some View{
@@ -279,6 +350,7 @@ struct ReaderView: View {
     private func openChapter(_ target: ChapterReference?) {
         guard let target else { return }
         zoomed=false;currentPage = 1;loadedPages=[];complete=false;completionMessage=nil;endVisible=false
+        streamIdentity=UUID();stream=[];fetchingNext=false;streamError=nil
         data = nil
         loading = true
         activeSlug = target.slug
@@ -302,6 +374,7 @@ struct ReaderView: View {
             bookmark = UserDefaults.standard.integer(forKey:api.storageKey("bookmark-"+response.chapter.id))
             complete=api.isCompleted(response.chapter.id);loadedPages=[];endVisible=false
             if bookmark > response.images.count { bookmark = 0 }
+            stream=[response]
             data = response
             zoomed=false
             scheduleProgress(page: min(images.count,max(1,response.savedProgress?.lastPage ?? 1)),count: images.count)
@@ -317,6 +390,7 @@ struct ReaderView: View {
             Text(complete ? "Bölüm tamamlandı":"Bölüm sonu").font(MWType.card)
             if let completionMessage{Text(completionMessage).font(MWType.chapter).foregroundStyle(.orange)}
             if !complete{Button(completing ? "Kaydediliyor…":"Okumayı tamamla"){Task{await finish(reader,advance:false)}}.buttonStyle(.borderedProminent).disabled(completing || !loadedPages.contains(images.count))}
+            if inlineComments { CommentsView(targetType:"chapter",targetId:reader.chapter.id,inline:true).environmentObject(api) }
             HStack{Button("Önceki bölüm"){openChapter(reader.prevChapter)}.disabled(reader.prevChapter==nil);Spacer();SaveButton(item:series);Spacer();Button("Sonraki bölüm"){openChapter(reader.nextChapter)}.disabled(reader.nextChapter==nil)}.font(MWType.button)
             if reader.nextChapter==nil{Text("Yayımlanmış başka bölüm yok.").font(MWType.chapter).foregroundStyle(MWTheme.muted)}
             Button("Seriye dön"){dismiss()}.font(MWType.chapter)
@@ -349,6 +423,8 @@ struct ReaderSettingsView: View {
     @Binding var dim: Double
     @AppStorage("mw-reader-keep-awake") private var keepAwake=true
     @AppStorage("mw-reader-auto-next") private var autoNext=false
+    @AppStorage("mw-inline-comments") private var inlineComments=true
+    @AppStorage("mw-reader-continuous") private var continuous=true
     @AppStorage("mw-double-zoom") private var magnification=2.5
     @AppStorage("mw-double-tap") private var doubleTap=true
 
@@ -370,7 +446,10 @@ struct ReaderSettingsView: View {
                     if autoScroll { VStack(alignment: .leading) { Text("Hız \(Int(speed))"); Slider(value: $speed, in: 1...7, step: 1) } }
                     VStack(alignment: .leading) { Text("Sayfa aralığı \(Int(gap))"); Slider(value: $gap, in: 0...20, step: 2) }
                 }
-                Toggle("Sonraki bölümü otomatik aç",isOn:$autoNext)
+                Toggle("Kesintisiz bölüm okuma",isOn:$continuous)
+                Text("Yorumlardan sonra aşağı kaydırarak sonraki bölüme geç.").font(MWType.chapter).foregroundStyle(MWTheme.muted)
+                Toggle("Bölümü otomatik tamamla",isOn:$autoNext)
+                Toggle("Bölüm sonunda yorumları göster",isOn:$inlineComments)
                 } header: { Label("Hareket",systemImage:"arrow.up.and.down") }
                 .listRowBackground(MWTheme.surface)
                 Section {

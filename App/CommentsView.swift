@@ -4,6 +4,9 @@ struct CommentsView: View {
     @EnvironmentObject private var api: ManhweliaAPI
     let targetType: String
     let targetId: String
+    var inline = false
+    @State private var showAll = false
+    @State private var login = false
     @Environment(\.dismiss) private var dismiss
     @State private var comments: [CommunityComment] = []
     @State private var text = ""
@@ -15,16 +18,30 @@ struct CommentsView: View {
     @State private var sort = "newest"
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if inline { content } else { NavigationStack { content } }
+        }.sheet(isPresented: $login) { NavigationStack { AccountView() }.environmentObject(api) }
+        .onChange(of: api.user?.id) { id in if id != nil { login = false; Task { await load() } } }
+    }
+    private var content: some View {
             VStack(spacing: 0) {
-                ScrollView {
+                Group {
+                    if inline { commentRows } else { ScrollView { commentRows } }
+                }
+                composer
+            }
+            .background(MWTheme.background)
+            .navigationTitle("Yorumlar").navigationBarTitleDisplayMode(.inline)
+            .toolbar { if !inline { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { dismiss() }.tint(MWTheme.purple) } } }
+            .task(id: sort) { await load() }
+    }
+    private var commentRows: some View {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        Picker("Sıralama", selection: $sort) {
-                            Text("Yeni").tag("newest"); Text("En beğenilen").tag("top"); Text("Eski").tag("oldest")
-                        }.pickerStyle(.segmented).padding(.bottom, 4)
-                        ForEach(comments) { comment in
+                        Text("Yorumlar · \(comments.count)").font(MWType.section)
+                        HStack { ForEach(["newest","top","oldest"],id: \.self) { order in Button(order == "newest" ? "En yeni" : order == "top" ? "En beğenilen" : "En eski") { sort = order }.font(MWType.chapter).padding(8).background(sort == order ? MWTheme.deep : MWTheme.surface,in:Capsule()).buttonStyle(.plain) } }
+                        ForEach(inline ? Array(comments.prefix(5)) : comments) { comment in
                             VStack(alignment: .leading, spacing: 7) {
-                                Text(comment.author.displayName ?? comment.author.username ?? "Okuyucu").font(MWType.chapter).foregroundStyle(MWTheme.purple)
+                                HStack { let name=comment.author.displayName ?? comment.author.username ?? "Okuyucu"; Text(String(name.prefix(1)).uppercased()).font(MWType.card).frame(width:32,height:32).background(MWTheme.raised,in:Circle()); Text(name).font(MWType.card).foregroundStyle(MWTheme.purple) }
                                 if comment.isSpoiler == true && !revealedSpoilers.contains(comment.id) {
                                     Button("Spoiler yorumunu göster") { revealedSpoilers.insert(comment.id) }.font(MWType.chapter).tint(MWTheme.purple)
                                 } else { Text(comment.body).font(MWType.body).foregroundStyle(.white) }
@@ -36,12 +53,14 @@ struct CommentsView: View {
                                     if api.user != nil { Button("Yanıtla") { replyParent = comment }.font(MWType.chapter) }
                                 }.font(MWType.chapter).tint(MWTheme.purple)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(13)
-                                .background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                                .overlay(alignment:.bottom){Divider()}
                         }
+                        if inline && comments.count > 5 { Button("Tüm yorumları görüntüle") { showAll=true } }
                         if comments.isEmpty { Text("Henüz yorum yok.").foregroundStyle(MWTheme.muted).frame(maxWidth: .infinity).padding(25) }
                         if let error { Text(error).font(MWType.secondary).foregroundStyle(.orange) }
-                    }.padding(15)
-                }
+                    }.padding(15).sheet(isPresented:$showAll) { CommentsView(targetType:targetType,targetId:targetId).environmentObject(api) }
+    }
+    @ViewBuilder private var composer: some View {
                 if api.user != nil {
                     VStack(spacing: 9) {
                         if let replyParent {
@@ -56,22 +75,16 @@ struct CommentsView: View {
                         }
                     }.padding(14).background(MWTheme.background)
                 } else {
-                    Text("Yorum yazmak için Hesap sekmesinden giriş yap.").font(MWType.chapter).foregroundStyle(MWTheme.muted).padding(14)
+                    Button("Yorum yapmak için giriş yap") { login=true }.font(MWType.button).padding(14)
                 }
             }
-            .background(MWTheme.background)
-            .navigationTitle("Yorumlar").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { dismiss() }.tint(MWTheme.purple) } }
-            .task(id: sort) { await load() }
-        }.preferredColorScheme(.dark)
-    }
-
     private func load() async {
         do { comments = try await api.comments(targetType: targetType, targetId: targetId, sort: sort) }
         catch { self.error = error.localizedDescription }
     }
 
     private func send() async {
+        guard !busy else { return }
         busy = true; error = nil
         do {
             try await api.postComment(targetType: targetType, targetId: targetId, parentId: replyParent?.id, body: text, isSpoiler: spoiler)

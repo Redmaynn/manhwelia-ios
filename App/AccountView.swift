@@ -10,6 +10,7 @@ struct AccountView: View {
     @AppStorage("mw-data-saver") private var saver=false
     @State private var cacheCleared = false
     @State private var showReadingSettings = false
+    @State private var showAccountSettings = false
     @AppStorage("mw_reader_layout") private var readerLayout = "vertical"
     @AppStorage("mw_reader_direction") private var readerDirection = "rtl"
     @AppStorage("mw_reader_auto_scroll") private var readerAutoScroll = false
@@ -65,11 +66,25 @@ struct AccountView: View {
                         }.frame(maxWidth: .infinity, minHeight: 44).padding(12).background(MWTheme.surface, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
+                if api.user != nil { Button(role:.destructive){Task{await api.logout()}}label:{Label("Oturumu kapat",systemImage:"rectangle.portrait.and.arrow.right")}.foregroundStyle(MWTheme.danger) }
+                HStack(spacing: 18) {
+                    Link("Gizlilik", destination: URL(string: "https://manhwelia.com/legal#privacy")!)
+                    Link("Kullanım koşulları", destination: URL(string: "https://manhwelia.com/legal#terms")!)
+                }
+                .font(MWType.chapter).tint(MWTheme.muted)
+            }.padding(20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        }
+        .background(MWTheme.backdrop.ignoresSafeArea())
+        .navigationTitle("Hesap").navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(MWTheme.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar { ToolbarItem(placement:.topBarTrailing){Button{showAccountSettings=true}label:{Image(systemName:"gearshape")}.accessibilityLabel("Ayarlar")} }
+        .sheet(isPresented:$showAccountSettings){NavigationStack{ScrollView{VStack(alignment:.leading,spacing:18){
                 VStack(alignment: .leading, spacing: 12) {
                     ShelfHeading("Görünüm ve okuma")
-                    Picker("Vurgu rengi",selection:$accent) {
-                        ForEach(["Mor","Nane","Altın"],id:\.self) { Text($0) }
-                    }.pickerStyle(.segmented)
+                    HStack(spacing:12){ForEach(["Mor","Nane","Altın"],id:\.self){name in Button{accent=name}label:{VStack(spacing:8){Circle().fill(name=="Nane" ? MWTheme.mint : name=="Altın" ? MWTheme.gold : MWTheme.purple).frame(width:32,height:32).overlay{if accent==name {Image(systemName:"checkmark").foregroundStyle(MWTheme.background)}};Text(name).font(MWType.chapter)}.frame(maxWidth:.infinity).padding(12).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:12))}.buttonStyle(.plain)}}
                     Button { showReadingSettings = true } label: {
                         HStack {
                             Label("Okuma tercihleri", systemImage: "book")
@@ -96,20 +111,10 @@ struct AccountView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.bordered).tint(MWTheme.purple)
-                if api.user != nil { Button(role:.destructive){Task{await api.logout()}}label:{Label("Oturumu kapat",systemImage:"rectangle.portrait.and.arrow.right")}.foregroundStyle(MWTheme.danger) }
-                HStack(spacing: 18) {
-                    Link("Gizlilik", destination: URL(string: "https://manhwelia.com/legal#privacy")!)
-                    Link("Kullanım koşulları", destination: URL(string: "https://manhwelia.com/legal#terms")!)
-                }
-                .font(MWType.chapter).tint(MWTheme.muted)
-            }.padding(20)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        }
-        .background(MWTheme.backdrop.ignoresSafeArea())
-        .navigationTitle("Hesap").navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(MWTheme.background, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+
+                Link("Gizlilik",destination:URL(string:"https://manhwelia.com/legal#privacy")!)
+                Link("Kullanım koşulları",destination:URL(string:"https://manhwelia.com/legal#terms")!)
+            }.padding(20)}.background(MWTheme.background).navigationTitle("Ayarlar").toolbar{Button("Bitti"){showAccountSettings=false}}.sheet(isPresented:$showReadingSettings){ReaderSettingsView(api:api,layout:$readerLayout,direction:$readerDirection,autoScroll:$readerAutoScroll,speed:$readerSpeed,background:$readerBackground,gap:$readerGap,dim:$readerDim)}}}
         .sheet(isPresented: $showReadingSettings) {
             ReaderSettingsView(api: api, layout: $readerLayout, direction: $readerDirection, autoScroll: $readerAutoScroll,
                                speed: $readerSpeed, background: $readerBackground, gap: $readerGap, dim: $readerDim)

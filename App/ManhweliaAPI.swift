@@ -312,7 +312,7 @@ final class ManhweliaAPI: ObservableObject {
         return SeriesDetail(series: series.card, chapters: chapters.sorted { $0.chapterNumber > $1.chapterNumber }.map { $0.chapter(seriesID: slug) }, userState: nil)
     }
 
-    func reader(seriesSlug: String, chapterSlug: String) async throws -> ReaderPayload {
+    func reader(seriesSlug: String, chapterSlug: String, recordHistory: Bool = true) async throws -> ReaderPayload {
         guard let id = Int(chapterSlug), id > 0 else { throw ManhweliaError.invalidURL }
         let result: PagesReader = try await request("/api/reader/\(id)")
         try Task.checkCancellation()
@@ -323,12 +323,16 @@ final class ManhweliaAPI: ObservableObject {
         var seen=Set<Int>()
         let images = result.pages.sorted { ($0.number,$0.id) < ($1.number,$1.id) }.filter{seen.insert($0.id).inserted}.enumerated().map { index, page in ChapterImage(id: String(page.id), pageOrder: index + 1, url: page.url, width: nil, height: nil) }
         let local = progress(for:String(id))
-        let recent = ReadingHistoryItem(id: String(info.id), seriesId: series.id, seriesSlug: series.slug, seriesTitle: series.title, coverUrl: series.coverUrl, chapterId: chapter.id, chapterNumber: chapter.chapterNumber, chapterSlug: chapter.slug, chapterTitle: chapter.title)
+        if recordHistory { recordReading(series,chapter:chapter) }
+        return ReaderPayload(series: series, chapter: chapter, images: images, savedProgress: local > 0 ? SavedProgress(lastPage: local, scrollPercent: nil, isCompleted: nil) : nil, prevChapter: result.previous?.reference, nextChapter: result.next?.reference, allChapters: result.chapters.map(\.reference))
+    }
+
+    func recordReading(_ series:SeriesCard,chapter:ReaderChapter) {
+        let recent = ReadingHistoryItem(id: chapter.id, seriesId: series.id, seriesSlug: series.slug, seriesTitle: series.title, coverUrl: series.coverUrl, chapterId: chapter.id, chapterNumber: chapter.chapterNumber, chapterSlug: chapter.slug, chapterTitle: chapter.title)
         var history = localHistory().filter { $0.seriesId != series.id }
         history.insert(recent, at: 0)
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: storageKey("read-at-"+series.id))
         writeHistory(history);libraryRevision += 1
-        return ReaderPayload(series: series, chapter: chapter, images: images, savedProgress: local > 0 ? SavedProgress(lastPage: local, scrollPercent: nil, isCompleted: nil) : nil, prevChapter: result.previous?.reference, nextChapter: result.next?.reference, allChapters: result.chapters.map(\.reference))
     }
 
     func localHistory() -> [ReadingHistoryItem] {
