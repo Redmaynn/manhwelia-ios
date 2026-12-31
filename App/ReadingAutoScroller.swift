@@ -97,6 +97,8 @@ struct ChapterCanvas: UIViewRepresentable {
         }
     }
     func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer, shouldReceive touch:UITouch)->Bool{
+        // UIScrollView also uses this delegate for its pan recognizer. Only filter our own tap recognizers.
+        guard gestureRecognizer is UITapGestureRecognizer else{return true}
         if touch.view is UIControl{return false}
         if breakHosts.values.contains(where:{$0.view.bounds.contains(touch.location(in:$0.view))}) {return false}
         guard let footer else{return true}

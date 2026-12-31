@@ -83,7 +83,9 @@ struct SavedLibraryView: View {
                         }
                     }
                 } else if rows.count == 1, let single = rows.first {
-                    if single.recent != nil { resume(single, featured: true) } else { cell(single, list: true) }
+                    if single.recent != nil {
+                        VStack(alignment:.leading,spacing:8){resume(single, featured: true);HStack{if single.newer{Label("Yeni bölüm",systemImage:"sparkle").font(MWType.chapter).foregroundStyle(MWTheme.purple)};Spacer();Button{managing=single}label:{Label("Yönet",systemImage:"ellipsis.circle").font(MWType.chapter)}}.padding(.horizontal,8)}
+                    } else { cell(single, list: true) }
                 } else if grid {
                     LazyVGrid(columns: Array(repeating:GridItem(.flexible(), spacing:12, alignment:.top),count:typeSize.isAccessibilitySize ? 2: max(2,min(3,columns))), spacing:20) {
                         ForEach(rows) { row in cell(row, list: false) }
@@ -96,7 +98,7 @@ struct SavedLibraryView: View {
         .scrollDismissesKeyboard(.immediately)
         .background(MWTheme.backdrop.ignoresSafeArea())
         .navigationTitle("Kütüphane").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement:.principal) { Text("Kütüphanem").font(MWType.section) } }
+        .toolbar { ToolbarItem(placement:.principal) { Text("Kütüphanem").font(MWType.section).frame(maxWidth:.infinity,alignment:.leading) } }
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .task(id: api.user?.id) { await load() }
         .onAppear { history = api.localHistory(); states = UserDefaults.standard.dictionary(forKey:api.storageKey("shelves")) as? [String:String] ?? [:] }
@@ -126,17 +128,13 @@ struct SavedLibraryView: View {
 
     private var controls: some View {
         VStack(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:typeSize.isAccessibilitySize ? 2:3),spacing:6) {
                     ForEach(categories,id: \.self) { name in
                         Button { withAnimation(reduced ? nil:MWTheme.motion){selection = name} } label: {
-                            Text(name).font(MWType.button).foregroundStyle(name == selection ? .white : MWTheme.muted)
-                                .frame(minHeight: 44).overlay(alignment: .bottom) {
-                                    if name == selection { Capsule().fill(MWTheme.purple).frame(height: 3) }
-                                }
+                            Text(name).font(MWType.chapter).foregroundStyle(name == selection ? .white : MWTheme.muted)
+                                .frame(maxWidth:.infinity,minHeight:40).background(name==selection ? MWTheme.deep:MWTheme.surface,in:RoundedRectangle(cornerRadius:10))
                         }
                     }
-                }
             }
             HStack {
                 if !timeline {
@@ -149,7 +147,7 @@ struct SavedLibraryView: View {
                 Spacer()
                 Button { onlyNew.toggle() } label: {
                     Label("Yeni bölüm", systemImage: onlyNew ? "checkmark.circle.fill" : "circle")
-                }.foregroundStyle(onlyNew ? MWTheme.mint : MWTheme.muted)
+                }.foregroundStyle(onlyNew ? MWTheme.purple : MWTheme.muted)
                 if !timeline {
                     if grid { Menu { Button("2 sütun"){columns=2};Button("3 sütun"){columns=3} }label:{Image(systemName:"square.grid.3x3").frame(width:32,height:44)}.accessibilityLabel("Sütun sayısı") }
                     Button { withAnimation(reduced ? nil : MWTheme.motion) { grid.toggle() } } label: {
@@ -208,7 +206,7 @@ struct SavedLibraryView: View {
                 HStack(spacing: 12) {
                     CoverView(path: row.card.coverUrl, width: featured ? 92 : 52)
                     VStack(alignment: .leading, spacing: 8) {
-                        if featured { Text("Okumaya devam et").font(MWType.chapter) .tracking(0.2).foregroundStyle(MWTheme.purple) }
+                        if featured { Text("Devam et").font(MWType.chapter) .tracking(0.2).foregroundStyle(MWTheme.purple) }
                         Text(row.card.title).font(MWType.card).lineLimit(2)
                         Text("Bölüm \(h.chapterNumber.formatted()) · Sayfa \(max(1,api.progress(for:h.chapterId)))")
                             .font(MWType.chapter).foregroundStyle(MWTheme.muted)

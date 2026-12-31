@@ -124,7 +124,7 @@ final class NavigationSmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["active-chapter-667"].exists)
         for _ in 0..<12 where app.buttons["active-chapter-667"].exists {viewer.swipeUp()}
         XCTAssertFalse(app.buttons["active-chapter-667"].exists)
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","active-chapter-")).firstMatch.exists)
+        XCTAssertTrue(app.buttons["active-chapter-668"].exists)
         capture(app,name:"Continuous next chapter")
         for _ in 0..<24 where !app.buttons["active-chapter-667"].exists {viewer.swipeDown()}
         XCTAssertTrue(app.buttons["active-chapter-667"].exists)
