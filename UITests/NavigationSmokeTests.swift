@@ -104,14 +104,22 @@ final class NavigationSmokeTests: XCTestCase {
         let card=app.buttons["catalog-series-26"]
         XCTAssertTrue(card.waitForExistence(timeout:30))
         card.tap()
-        let order=app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@","Sondan")).firstMatch
-        for _ in 0..<8 where !order.isHittable {app.swipeUp()}
-        XCTAssertTrue(order.isHittable)
-        order.tap()
-        let chapter=app.buttons["chapter-667"]
-        for _ in 0..<6 where !chapter.isHittable {app.swipeUp()}
-        XCTAssertTrue(chapter.isHittable)
-        chapter.tap()
+        let read=app.buttons["series-read"]
+        XCTAssertTrue(read.waitForExistence(timeout:30))
+        read.tap()
+        let heading=app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","active-chapter-")).firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout:30))
+        if !app.buttons["active-chapter-667"].exists {
+            heading.tap()
+            let search=app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout:10))
+            search.tap()
+            search.typeText("1")
+            let chapter=app.buttons["reader-chapter-667"]
+            XCTAssertTrue(chapter.waitForExistence(timeout:15))
+            chapter.tap()
+            XCTAssertTrue(app.buttons["active-chapter-667"].waitForExistence(timeout:20))
+        }
         let viewer=app.scrollViews["chapter-viewport"].firstMatch
         XCTAssertTrue(viewer.waitForExistence(timeout:30))
         let slider=app.sliders["Sayfaya git"]

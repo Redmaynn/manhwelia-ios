@@ -123,7 +123,7 @@ struct ReaderView: View {
                             if target.id == data?.chapter.id { Image(systemName: "play.circle.fill").foregroundStyle(MWTheme.purple) }
                             else if api.isCompleted(target.id){Image(systemName:"checkmark.circle.fill").foregroundStyle(MWTheme.mint)}
                         }
-                    }
+                    }.accessibilityIdentifier("reader-chapter-"+target.id)
                 }.searchable(text: $chapterFilter,prompt: "Bölüm ara")
                 .navigationTitle("Bölümler").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Kapat") { showChapters = false };Button{sortAscending.toggle()}label:{Image(systemName:"arrow.up.arrow.down")}.accessibilityLabel("Bölüm sırasını değiştir") }
@@ -249,6 +249,8 @@ struct ReaderView: View {
             markers[offset]=AnyView(streamEnd(part).environmentObject(api))
         }
         let preceding=parts.prefix(while:{$0.chapter.id != reader.chapter.id}).reduce(0){$0+$1.images.count}
+        let savedAnchor=UserDefaults.standard.array(forKey:api.storageKey("position-"+parts[0].chapter.id)) as? [Double]
+        let restoredRatio=savedAnchor?.first == Double(currentPage) && preceding==0 ? savedAnchor?.last ?? 0 : 0
         return ChapterCanvas(urls:parts.flatMap{$0.images.map{api.url($0.url)}},page:preceding+currentPage,jump:jumpID,
             key:api.storageKey("stream-"+parts[0].chapter.id),vertical:true,gap:CGFloat(pageGap),
             speed:autoScroll && phase == .active && !showSettings && !showComments && !showChapters ? autoScrollSpeed:0,
@@ -261,7 +263,7 @@ struct ReaderView: View {
                 }
                 scheduleProgress(page:page,count:part.images.count)
             },ready:{readyStreamPages.insert($0)},limit:{},end:{visible in endVisible=visible;if visible {autoScroll=false}},footer:nil,
-            breaks:markers,initialRatio:CGFloat((UserDefaults.standard.array(forKey:api.storageKey("position-"+parts[0].chapter.id)) as? [Double])?.last ?? 0),onBreak:{ index in
+            breaks:markers,initialRatio:CGFloat(max(0,min(1,restoredRatio))),onBreak:{ index in
                 guard let (part,_)=streamLocation(index) else{return}
                 revealedChapterEnds.insert(part.chapter.id)
                 if stream.last?.chapter.id==part.chapter.id {Task{await appendNext(part)}}
