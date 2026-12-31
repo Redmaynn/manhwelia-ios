@@ -62,6 +62,7 @@ struct CommunityComment: Decodable, Identifiable {
     let createdAt: String?
     let author: CommentAuthor
     var replies: Int? = nil
+    var pinned:Bool? = nil
 }
 
 struct CommentAuthor: Decodable {

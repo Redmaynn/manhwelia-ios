@@ -51,6 +51,7 @@ struct CommentsView: View {
                         ForEach(inline ? Array(comments.prefix(max(3,min(5,previewCount)))) : comments) { comment in
                             VStack(alignment: .leading, spacing: 7) {
                                 HStack { let name=comment.author.displayName ?? comment.author.username ?? "Okuyucu"; avatar(comment); VStack(alignment:.leading,spacing:2){Text(name).font(MWType.card).foregroundStyle(MWTheme.purple);if let role=comment.author.role {Text(role).font(MWType.chapter).foregroundStyle(MWTheme.muted)}} }
+                                if comment.pinned == true {Label("Sabitlenen yorum",systemImage:"pin.fill").font(MWType.chapter).foregroundStyle(MWTheme.lavender)}
                                 if comment.isSpoiler == true && !revealedSpoilers.contains(comment.id) {
                                     Button("Spoiler yorumunu göster") { revealedSpoilers.insert(comment.id) }.font(MWType.chapter).tint(MWTheme.purple)
                                 } else { Text(comment.isDeleted == true ? "Yorum kaldırıldı." : comment.body).font(MWType.body).foregroundStyle(.white) }

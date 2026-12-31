@@ -19,6 +19,8 @@ struct StudioComment: Decodable,Identifiable {
     let createdAt:String?
     let readerDeletedAt:String?
     let readerHiddenBy:Int?
+    let readerParentId:Int?
+    let pinned:Int?
     let likes:Int
     let reports:Int
 }
@@ -84,6 +86,7 @@ struct StudioComments:View {
                                     }
                                 }.font(MWType.chapter).foregroundStyle(MWTheme.purple)
                                 Menu {
+                                    if result.canDelete && row.readerDeletedAt==nil && row.readerParentId==nil {Button(row.pinned==1 ? "Sabitlemeyi kaldır":"Yorumu sabitle"){Task{await pin(row)}}}
                                     Button("Bu seriyi filtrele"){seriesFilter=String(row.seriesId);chapterFilter="";page=1;Task{await load()}}
                                     if let chapter=row.chapterId{Button("Bu bölümü filtrele"){chapterFilter=String(chapter);seriesFilter=String(row.seriesId);page=1;Task{await load()}}}
                                     if result.canDelete && (row.readerDeletedAt == nil || row.readerHiddenBy != nil) {Button("Kalıcı olarak kaldır",role:.destructive){removal=row}}
@@ -119,6 +122,7 @@ struct StudioComments:View {
             result=response;message=nil
         }catch{message=error.localizedDescription}
     }
+    private func pin(_ row:StudioComment) async {do{try await api.studioPinComment(id:row.id,pinned:row.pinned != 1);await load()}catch{message=error.localizedDescription}}
     private func remove(_ row:StudioComment) async {do {try await api.studioRemoveComment(id:row.id);await load()}catch{message=error.localizedDescription}}
     private func change(_ row:StudioComment) async {
         do {try await api.studioCommentVisibility(id:row.id,hidden:row.readerDeletedAt==nil);await load()}
@@ -164,6 +168,8 @@ struct StudioModerationLog:Decodable,Identifiable {
     let actor:String?
     var label:String {
         switch action {
+        case "COMMENT_PINNED":return "Yorum sabitlendi"
+        case "COMMENT_UNPINNED":return "Sabitleme kaldırıldı"
         case "COMMENT_REMOVED":return "Yorum kaldırıldı"
         case "COMMENT_HIDDEN":return "Yorum gizlendi"
         case "COMMENT_RESTORED":return "Yorum geri yüklendi"

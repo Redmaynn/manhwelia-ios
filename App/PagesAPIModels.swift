@@ -119,12 +119,13 @@ struct PagesComments: Decodable {
         let likes: Int
         let liked: Bool
         let replies: Int?
+        let pinned:Bool?
         let author: Author?
         var comment: CommunityComment {
             CommunityComment(id: String(id), body: content, isSpoiler: spoiler, isDeleted: deleted,
                 parentId: parentId.map { String($0) }, likesCount: likes, dislikesCount: nil,
                 viewerReactions: liked ? ["like"] : [], createdAt: createdAt,
-                author: CommentAuthor(role:author?.role,username: author?.username, displayName: author?.displayName, avatarUrl: author?.avatar),replies:replies)
+                author: CommentAuthor(role:author?.role,username: author?.username, displayName: author?.displayName, avatarUrl: author?.avatar),replies:replies,pinned:pinned)
         }
     }
     struct Author: Decodable {

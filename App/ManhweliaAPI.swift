@@ -268,6 +268,10 @@ final class ManhweliaAPI: ObservableObject {
         guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
         let _:EmptyResponse=try await request("/api/admin/community/comments/\(id)/visibility",method:"PATCH",body:["hidden":hidden])
     }
+    func studioPinComment(id:Int,pinned:Bool) async throws {
+        guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
+        let _:EmptyResponse=try await request("/api/admin/community/comments/\(id)/pin",method:"PATCH",body:["pinned":pinned])
+    }
     func studioRemoveComment(id:Int) async throws {
         guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
         let _:EmptyResponse=try await request("/api/admin/community/comments/\(id)",method:"DELETE")
