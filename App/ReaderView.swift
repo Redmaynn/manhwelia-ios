@@ -17,6 +17,8 @@ struct ReaderView: View {
     @State private var stream:[ReaderPayload]=[]
     @State private var fetchingNext=false
     @State private var streamError:String?
+    @State private var revealedChapterEnds=Set<String>()
+    @State private var readyStreamPages=Set<Int>()
     @State private var streamIdentity=UUID()
     @State private var loading = true
     @State private var downloadLimited = false
@@ -159,9 +161,15 @@ struct ReaderView: View {
         .task(id: activeSlug) { await load(slug: activeSlug.isEmpty ? chapter.slug : activeSlug) }
         .task(id:"\(keepAwake)-\(phase)"){UIApplication.shared.isIdleTimerDisabled=keepAwake && phase == .active}
         .onDisappear{UIApplication.shared.isIdleTimerDisabled=false}
-        .onChange(of:layout){_ in zoomed=false;endVisible=false}
+        .onChange(of:layout){_ in resetStream()}
+        .onChange(of:continuous){_ in resetStream()}
         .onChange(of:direction){_ in zoomed=false}
         .onChange(of:loadedPages){_ in checkEnd()}
+    }
+
+    private func resetStream(){
+        zoomed=false;endVisible=false;streamIdentity=UUID();fetchingNext=false;streamError=nil;revealedChapterEnds=[];readyStreamPages=[]
+        if let data {stream=[data]}
     }
 
     private func checkEnd(){
@@ -243,7 +251,7 @@ struct ReaderView: View {
         let preceding=parts.prefix(while:{$0.chapter.id != reader.chapter.id}).reduce(0){$0+$1.images.count}
         return ChapterCanvas(urls:parts.flatMap{$0.images.map{api.url($0.url)}},page:preceding+currentPage,jump:jumpID,
             key:api.storageKey("stream-"+parts[0].chapter.id),vertical:true,gap:CGFloat(pageGap),
-            speed:autoScroll && phase == .active && !showSettings && !showComments && !endVisible ? autoScrollSpeed:0,
+            speed:autoScroll && phase == .active && !showSettings && !showComments && !showChapters ? autoScrollSpeed:0,
             doubleTap:doubleTap,magnification:magnification,zoomChanged:{zoomed=$0},onTap:{showControls.toggle()},
             onPosition:{ index in
                 guard let (part,page)=streamLocation(index) else{return}
@@ -252,10 +260,12 @@ struct ReaderView: View {
                     bookmark=UserDefaults.standard.integer(forKey:api.storageKey("bookmark-"+part.chapter.id))
                 }
                 scheduleProgress(page:page,count:part.images.count)
-            },ready:{_ in},limit:{},end:{visible in endVisible=visible;if visible {autoScroll=false}},footer:nil,
+            },ready:{readyStreamPages.insert($0)},limit:{},end:{visible in endVisible=visible;if visible {autoScroll=false}},footer:nil,
             breaks:markers,initialRatio:CGFloat((UserDefaults.standard.array(forKey:api.storageKey("position-"+parts[0].chapter.id)) as? [Double])?.last ?? 0),onBreak:{ index in
                 guard let (part,_)=streamLocation(index) else{return}
+                revealedChapterEnds.insert(part.chapter.id)
                 if stream.last?.chapter.id==part.chapter.id {Task{await appendNext(part)}}
+                if readyStreamPages.contains(index),autoNext,!api.isCompleted(part.chapter.id) {Task{try? await api.markCompleted(part.chapter.id)}}
             },onAnchor:{index,fraction in
                 if let (part,page)=streamLocation(index) {
                     UserDefaults.standard.set([Double(page),Double(fraction)],forKey:api.storageKey("position-"+part.chapter.id))
@@ -276,7 +286,7 @@ struct ReaderView: View {
     private func streamEnd(_ part:ReaderPayload)->some View {
         VStack(alignment:.leading,spacing:14) {
             Label("Bölüm "+part.chapter.chapterNumber.formatted()+" sonu",systemImage:"book.closed").font(MWType.section)
-            if inlineComments {CommentsView(targetType:"chapter",targetId:part.chapter.id,inline:true)}
+            if inlineComments && revealedChapterEnds.contains(part.chapter.id) {CommentsView(targetType:"chapter",targetId:part.chapter.id,inline:true).id(part.chapter.id)}
             Divider()
             if let next=part.nextChapter {
                 Text("Sonraki bölüm · "+next.chapterNumber.formatted()).font(MWType.section)
@@ -350,7 +360,7 @@ struct ReaderView: View {
     private func openChapter(_ target: ChapterReference?) {
         guard let target else { return }
         zoomed=false;currentPage = 1;loadedPages=[];complete=false;completionMessage=nil;endVisible=false
-        streamIdentity=UUID();stream=[];fetchingNext=false;streamError=nil
+        streamIdentity=UUID();stream=[];fetchingNext=false;streamError=nil;revealedChapterEnds=[]
         data = nil
         loading = true
         activeSlug = target.slug
@@ -374,6 +384,7 @@ struct ReaderView: View {
             bookmark = UserDefaults.standard.integer(forKey:api.storageKey("bookmark-"+response.chapter.id))
             complete=api.isCompleted(response.chapter.id);loadedPages=[];endVisible=false
             if bookmark > response.images.count { bookmark = 0 }
+            readyStreamPages=[];revealedChapterEnds=[]
             stream=[response]
             data = response
             zoomed=false
@@ -422,25 +433,27 @@ struct ReaderSettingsView: View {
     @Binding var gap: Double
     @Binding var dim: Double
     @AppStorage("mw-reader-keep-awake") private var keepAwake=true
-    @AppStorage("mw-reader-auto-next") private var autoNext=false
+    @AppStorage("mw-reader-auto-complete") private var autoNext=false
     @AppStorage("mw-inline-comments") private var inlineComments=true
-    @AppStorage("mw-reader-continuous") private var continuous=true
+    @AppStorage("mw-reader-auto-next") private var continuous=true
     @AppStorage("mw-double-zoom") private var magnification=2.5
     @AppStorage("mw-double-tap") private var doubleTap=true
 
+    @AppStorage("mw-comment-sort") private var commentSort="newest"
+    @AppStorage("mw-comment-preview-count") private var previewCount=5
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
+            ScrollView {
+                VStack(alignment:.leading,spacing:18) {
+                settingsGroup("Okuma biçimi",icon:"rectangle.split.2x1") {
                 Picker("Okuma biçimi", selection: $layout) {
                     Text("Dikey kaydırma").tag("vertical")
                     Text("Tek sayfa").tag("single")
                     Text("Çift sayfa").tag("double")
                 }
                 if layout != "vertical" { Picker("Sayfa yönü", selection: $direction) { Text("Sağdan sola").tag("rtl"); Text("Soldan sağa").tag("ltr") } }
-                } header: { Label("Sayfa düzeni",systemImage:"rectangle.split.2x1") }
-                .listRowBackground(MWTheme.surface)
-                Section {
+                }
+                settingsGroup("Hareket",icon:"arrow.up.and.down") {
                 if layout == "vertical" {
                     Toggle("Otomatik kaydırma", isOn: $autoScroll)
                     if autoScroll { VStack(alignment: .leading) { Text("Hız \(Int(speed))"); Slider(value: $speed, in: 1...7, step: 1) } }
@@ -449,10 +462,9 @@ struct ReaderSettingsView: View {
                 Toggle("Kesintisiz bölüm okuma",isOn:$continuous)
                 Text("Yorumlardan sonra aşağı kaydırarak sonraki bölüme geç.").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                 Toggle("Bölümü otomatik tamamla",isOn:$autoNext)
-                Toggle("Bölüm sonunda yorumları göster",isOn:$inlineComments)
-                } header: { Label("Hareket",systemImage:"arrow.up.and.down") }
-                .listRowBackground(MWTheme.surface)
-                Section {
+
+                }
+                settingsGroup("Görünüm",icon:"sun.max") {
                 Toggle("Tam ekranda aç",isOn:$immersive)
                 VStack(alignment: .leading) {
                     Label("Karartma %\(Int(dim * 100))", systemImage: "moon.stars")
@@ -460,14 +472,25 @@ struct ReaderSettingsView: View {
                 }
                 Toggle("Ekranı açık tut",isOn:$keepAwake)
                 Toggle("Çift dokunarak yakınlaştır",isOn:$doubleTap)
-                if doubleTap {Slider(value:$magnification,in:1.5...4,step:0.25){ Text("Yakınlaştırma") } minimumValueLabel:{Text("1,5×")} maximumValueLabel:{Text(magnification.formatted()+"×")} }
+                if doubleTap {Slider(value:$magnification,in:1.5...4,step:0.25){ Text("Yakınlaştırma") } minimumValueLabel:{Text("1,5×")} maximumValueLabel:{Text(magnification.formatted(.number.locale(Locale(identifier:"tr_TR")))+"×")} }
                 Picker("Arka plan", selection: $background) { Text("Gece").tag("dark"); Text("Siyah").tag("black"); Text("Kâğıt").tag("paper") }
-                } header: { Label("Ekran",systemImage:"sun.max") } footer: { Text("Kontrolleri açmak için sayfaya bir kez dokun.") }
-                .listRowBackground(MWTheme.surface)
+                }
+                settingsGroup("Yorumlar",icon:"text.bubble") {
+                    Toggle("Bölüm sonunda yorumları göster",isOn:$inlineComments)
+                    Picker("Sıralama",selection:$commentSort){Text("En yeni").tag("newest");Text("En beğenilen").tag("top");Text("En eski").tag("oldest")}
+                    Picker("Yorum sayısı",selection:$previewCount){Text("3").tag(3);Text("5").tag(5)}
+                }
+                }.padding(16)
             }
-            .scrollContentBackground(.hidden).background(MWTheme.background)
+            .tint(MWTheme.purple).background(MWTheme.background)
             .font(MWType.body).textCase(nil).navigationTitle("Okuyucu ayarları").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Bitti") { dismiss() }.tint(MWTheme.purple) } }
-        }.preferredColorScheme(.dark)
+        }.preferredColorScheme(.dark).presentationDragIndicator(.visible)
+    }
+    private func settingsGroup<Content:View>(_ title:String,icon:String,@ViewBuilder content:()->Content)->some View {
+        VStack(alignment:.leading,spacing:12){
+            Label(title,systemImage:icon).font(MWType.section).foregroundStyle(MWTheme.lavender)
+            VStack(alignment:.leading,spacing:14){content()}.padding(16).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:14))
+        }
     }
 }

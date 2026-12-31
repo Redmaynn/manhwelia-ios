@@ -50,6 +50,7 @@ struct ChapterCanvas: UIViewRepresentable {
     private var lastSize=CGSize.zero
     private var changing=false, dirty=false, disposed=false, atEnd=false
     private var needsSettlement=false
+    private var visibleBreakIndex:Int?
     private var wasZoomed=false
     private var lastPage:Int
     private var lastWrite:TimeInterval=0
@@ -81,6 +82,20 @@ struct ChapterCanvas: UIViewRepresentable {
         update(c)
     }
     required init?(coder:NSCoder){fatalError()}
+    override func didMoveToWindow(){
+        super.didMoveToWindow()
+        if window != nil { attachHosts() }
+    }
+    private func attachHosts(){
+        var responder:UIResponder?=self
+        while let current=responder {
+            if let parent=current as? UIViewController {
+                for host in Array(breakHosts.values)+[footer].compactMap({$0}) where host.parent == nil {
+                    parent.addChild(host);host.didMove(toParent:parent)
+                };return
+            };responder=current.next
+        }
+    }
     func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer, shouldReceive touch:UITouch)->Bool{
         if touch.view is UIControl{return false}
         if breakHosts.values.contains(where:{$0.view.bounds.contains(touch.location(in:$0.view))}) {return false}
@@ -96,6 +111,7 @@ struct ChapterCanvas: UIViewRepresentable {
                 let host=UIHostingController(rootView:content);host.sizingOptions=[.intrinsicContentSize];host.view.backgroundColor = .clear;canvas.addSubview(host.view);breakHosts[index]=host;dirty=true
             }
         }
+        if window != nil {attachHosts()}
         if appended || dirty {dirty=true;setNeedsLayout()}
         if let content=c.footer {footer?.rootView=content}
         if jump{
@@ -112,7 +128,7 @@ struct ChapterCanvas: UIViewRepresentable {
         } else if c.speed<=0 {timer?.invalidate();timer=nil}
     }
     private func tick(){
-        guard window != nil,!isTracking,!isDecelerating,!isZooming,zoomScale==1,!atEnd else{return}
+        guard window != nil,!isTracking,!isDecelerating,!isZooming,zoomScale==1 else{return}
         contentOffset.y=min(max(0,contentSize.height-bounds.height),contentOffset.y+CGFloat(10+config.speed*12)/30)
     }
     func viewForZooming(in scrollView:UIScrollView)->UIView? {canvas}
@@ -156,6 +172,7 @@ struct ChapterCanvas: UIViewRepresentable {
     }
     private func location()->(Int,CGFloat){
         let y=max(0,contentOffset.y/zoomScale)
+        if let section=breakHosts.first(where:{$0.value.view.frame.minY<=y && y<$0.value.view.frame.maxY}) {return (section.key-1,1)}
         let i=min(firstVisible(y),max(0,frames.count-1))
         guard frames.indices.contains(i) else{return (0,0)}
         return (i,max(0,min(1,(y-frames[i].minY)/max(1,frames[i].height))))
@@ -252,14 +269,17 @@ struct ChapterCanvas: UIViewRepresentable {
         }
         guard config.vertical,!isZooming,pending==nil else{return}
         let visibleBreak=breakHosts.first(where:{$0.value.view.frame.minY < visible.maxY && $0.value.view.frame.maxY > visible.minY})
-        if let (index,_)=visibleBreak {
-            if !atEnd {DispatchQueue.main.async{[weak self] in self?.config.onBreak(index)}}
+        let nextBreakIndex=visibleBreak?.key
+        if nextBreakIndex != visibleBreakIndex {
+            visibleBreakIndex=nextBreakIndex
+            if let index=nextBreakIndex {DispatchQueue.main.async{[weak self] in self?.config.onBreak(index)}}
         }
         let (i,fraction)=location()
         if visibleBreak != nil {
             if let (index,host)=visibleBreak,visible.minY >= host.view.frame.minY {
                 if lastPage != index {lastPage=index;DispatchQueue.main.async{[weak self] in self?.config.onPosition(index)}}
                 if !atEnd {atEnd=true;DispatchQueue.main.async{[weak self] in self?.config.end(true)}}
+                if Date.timeIntervalSinceReferenceDate-lastWrite>0.6 {save();DispatchQueue.main.async{[weak self] in self?.config.onAnchor(index,1)}}
                 return
             }
         }
@@ -281,7 +301,10 @@ struct ChapterCanvas: UIViewRepresentable {
         lastWrite=Date.timeIntervalSinceReferenceDate
     }
     func dispose(){
+        if config.vertical,!frames.isEmpty {let (i,f)=location();config.onAnchor(i+1,f)}
         save();disposed=true;timer?.invalidate();timer=nil;delegate=nil
-        jobs.values.forEach{$0.cancel()};jobs.removeAll();views.removeAll();footer=nil;breakHosts.removeAll()
+        jobs.values.forEach{$0.cancel()};jobs.removeAll();views.removeAll()
+        for host in Array(breakHosts.values)+[footer].compactMap({$0}) {host.willMove(toParent:nil);host.view.removeFromSuperview();host.removeFromParent()}
+        footer=nil;breakHosts.removeAll()
     }
 }

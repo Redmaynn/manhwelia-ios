@@ -23,6 +23,7 @@ struct StudioDashboard:View{
                 NavigationLink{HomeLayoutEditor()}label:{row("Ana sayfa düzenleyicisi","Sıralama, görünürlük ve koleksiyonlar","rectangle.3.group")}
                 Divider()
                 ShelfHeading("Kaynaklar ve denetim")
+                NavigationLink{StudioComments()}label:{row("Yorum merkezi","Yorumlar, raporlar ve görünürlük","text.bubble")}
                 NavigationLink{StudioAssets()}label:{row("Medya kütüphanesi","Yayındaki görseller ve taslaklar","photo.on.rectangle")}
 
                 NavigationLink{StudioHistory()}label:{row("Yayın geçmişi","Önceki sürüme dön","clock.arrow.circlepath")}

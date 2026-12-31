@@ -61,9 +61,11 @@ struct CommunityComment: Decodable, Identifiable {
     let viewerReactions: [String]?
     let createdAt: String?
     let author: CommentAuthor
+    var replies: Int? = nil
 }
 
 struct CommentAuthor: Decodable {
+    var role: String? = nil
     let username: String?
     let displayName: String?
     let avatarUrl: String?

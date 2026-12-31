@@ -242,11 +242,47 @@ final class ManhweliaAPI: ObservableObject {
     }
 
     func comments(targetType: String, targetId: String, sort: String = "newest") async throws -> [CommunityComment] {
+        try await commentPage(targetType:targetType,targetId:targetId,sort:sort).items.map(\.comment)
+    }
+
+    func commentPage(targetType:String,targetId:String,sort:String,page:Int=1) async throws -> PagesComments {
         guard let id = Int(targetId), id > 0 else { throw ManhweliaError.invalidURL }
         let kind = targetType == "chapter" ? "chapters" : "series"
         let order = sort == "oldest" ? "old" : (sort == "top" ? "top" : "new")
-        let result: PagesComments = try await request("/api/community/\(kind)/\(id)/comments?sort=\(order)")
-        return result.items.map(\.comment)
+        let result: PagesComments = try await request("/api/community/\(kind)/\(id)/comments?sort=\(order)&page=\(page)")
+        return result
+    }
+
+    func commentReplies(id:String,page:Int=1) async throws -> PagesComments {
+        try await request("/api/community/comments/\(id)/replies?page=\(page)")
+    }
+
+    func studioComments(query:String,status:String,scope:String,page:Int,seriesId:String="",chapterId:String="") async throws -> StudioCommentPage {
+        guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
+        var url=URLComponents(string:"https://manhwelia.com/api/admin/community/comments")!
+        url.queryItems=[.init(name:"q",value:query),.init(name:"status",value:status),.init(name:"scope",value:scope),.init(name:"page",value:String(page)),.init(name:"seriesId",value:seriesId),.init(name:"chapterId",value:chapterId)]
+        guard let endpoint=url.url else {throw ManhweliaError.invalidURL}
+        return try await request(endpoint)
+    }
+    func studioCommentVisibility(id:Int,hidden:Bool) async throws {
+        guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
+        let _:EmptyResponse=try await request("/api/admin/community/comments/\(id)/visibility",method:"PATCH",body:["hidden":hidden])
+    }
+    func studioRemoveComment(id:Int) async throws {
+        guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
+        let _:EmptyResponse=try await request("/api/admin/community/comments/\(id)",method:"DELETE")
+    }
+    func studioModerationLogs(page:Int) async throws -> StudioModerationPage {
+        guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
+        return try await request("/api/admin/community/logs?page=\(page)")
+    }
+    func studioReports(id:Int) async throws -> StudioReportPage {
+        guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
+        return try await request("/api/admin/community/comments/\(id)/reports")
+    }
+    func studioResolveReport(id:Int) async throws {
+        guard canManageSpotlight else {throw ManhweliaError.server("Founder erişimi gerekli.")}
+        let _:EmptyResponse=try await request("/api/admin/community/reports/\(id)/resolve",method:"POST",body:[:])
     }
 
     func reactToComment(id: String, reaction: String) async throws {
@@ -432,7 +468,7 @@ final class ManhweliaAPI: ObservableObject {
     func progressFraction(for chapterID: String) -> Double {
         if isCompleted(chapterID){return 1}
         let total = UserDefaults.standard.integer(forKey: storageKey("count-"+chapterID))
-        return total > 0 ? min(0.99, Double(progress(for: chapterID)) / Double(total)) : 0
+        return total > 0 ? max(0,min(1, Double(progress(for: chapterID)) / Double(total))) : 0
     }
 
     func library() async throws -> LibraryPayload { try await request("/api/library") }

@@ -15,6 +15,7 @@ struct SavedLibraryView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("mw-library-grid") private var grid = true
+    @AppStorage("mw-library-columns") private var columns=2
     @State private var history: [ReadingHistoryItem] = []
     @State private var catalog: [SeriesCard] = []
     @State private var states: [String:String] = [:]
@@ -84,7 +85,7 @@ struct SavedLibraryView: View {
                 } else if rows.count == 1, let single = rows.first {
                     if single.recent != nil { resume(single, featured: true) } else { cell(single, list: true) }
                 } else if grid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 139 : 104), spacing: 12, alignment: .top)], spacing: 20) {
+                    LazyVGrid(columns: Array(repeating:GridItem(.flexible(), spacing:12, alignment:.top),count:typeSize.isAccessibilitySize ? 2: max(2,min(3,columns))), spacing:20) {
                         ForEach(rows) { row in cell(row, list: false) }
                     }
                 } else {
@@ -150,6 +151,7 @@ struct SavedLibraryView: View {
                     Label("Yeni bölüm", systemImage: onlyNew ? "checkmark.circle.fill" : "circle")
                 }.foregroundStyle(onlyNew ? MWTheme.mint : MWTheme.muted)
                 if !timeline {
+                    if grid { Menu { Button("2 sütun"){columns=2};Button("3 sütun"){columns=3} }label:{Image(systemName:"square.grid.3x3").frame(width:32,height:44)}.accessibilityLabel("Sütun sayısı") }
                     Button { withAnimation(reduced ? nil : MWTheme.motion) { grid.toggle() } } label: {
                         Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44,height: 44)
                     }.accessibilityLabel(grid ? "Liste görünümü" : "Izgara görünümü")
@@ -204,13 +206,14 @@ struct SavedLibraryView: View {
         if let h = row.recent {
             NavigationLink { ReaderView(series: row.card, chapter: h.libraryChapter) } label: {
                 HStack(spacing: 12) {
-                    CoverView(path: row.card.coverUrl, width: featured ? 64 : 52)
+                    CoverView(path: row.card.coverUrl, width: featured ? 92 : 52)
                     VStack(alignment: .leading, spacing: 8) {
                         if featured { Text("Okumaya devam et").font(MWType.chapter) .tracking(0.2).foregroundStyle(MWTheme.purple) }
                         Text(row.card.title).font(MWType.card).lineLimit(2)
                         Text("Bölüm \(h.chapterNumber.formatted()) · Sayfa \(max(1,api.progress(for:h.chapterId)))")
                             .font(MWType.chapter).foregroundStyle(MWTheme.muted)
-                        ProgressView(value: row.fraction).tint(MWTheme.purple)
+                        HStack{ProgressView(value: row.fraction).tint(MWTheme.purple);Text("%"+String(Int((row.fraction*100).rounded()))).font(MWType.chapter)}
+                        if featured,let latest=api.latestNumber(row.id){Text("Son bölüm "+latest.formatted()).font(MWType.chapter).foregroundStyle(MWTheme.muted)}
                     }
                     Spacer(minLength:0); Image(systemName: "play.circle.fill").font(MWType.screen).foregroundStyle(MWTheme.lavender)
                 }.multilineTextAlignment(.leading).padding(featured ? 12 : 0)

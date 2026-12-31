@@ -106,6 +106,9 @@ struct PagesReader: Decodable {
 
 struct PagesComments: Decodable {
     let items: [Item]
+    let total: Int?
+    let more: Bool?
+    let open: Bool?
     struct Item: Decodable {
         let id: Int
         let parentId: Int?
@@ -115,15 +118,17 @@ struct PagesComments: Decodable {
         let createdAt: String?
         let likes: Int
         let liked: Bool
+        let replies: Int?
         let author: Author?
         var comment: CommunityComment {
             CommunityComment(id: String(id), body: content, isSpoiler: spoiler, isDeleted: deleted,
                 parentId: parentId.map { String($0) }, likesCount: likes, dislikesCount: nil,
                 viewerReactions: liked ? ["like"] : [], createdAt: createdAt,
-                author: CommentAuthor(username: author?.username, displayName: author?.displayName, avatarUrl: author?.avatar))
+                author: CommentAuthor(role:author?.role,username: author?.username, displayName: author?.displayName, avatarUrl: author?.avatar),replies:replies)
         }
     }
     struct Author: Decodable {
+        let role:String?
         let username: String?
         let displayName: String?
         let avatar: String?

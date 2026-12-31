@@ -38,6 +38,33 @@ final class ReaderGeometryTests:XCTestCase {
         reopened.dispose()
     }
 
+    @MainActor func testContinuousAppendPreservesCommentOffset() {
+        let key=UUID().uuidString
+        defer{UserDefaults.standard.removeObject(forKey:key)}
+        let jump=UUID()
+        func config(_ count:Int)->ChapterCanvas {
+            var markers:[Int:AnyView]=[2:AnyView(Color.clear.frame(height:240))]
+            if count>2 {markers[4]=AnyView(Color.clear.frame(height:240))}
+            return ChapterCanvas(urls:Array(repeating:nil,count:count),page:1,jump:jump,key:key,vertical:true,gap:0,
+                speed:0,doubleTap:true,magnification:2.5,zoomChanged:{_ in},onTap:{},onPosition:{_ in},
+                ready:{_ in},limit:{},end:{_ in},footer:nil,breaks:markers)
+        }
+        let view=PageViewport(config(2))
+        view.frame=CGRect(x:0,y:0,width:320,height:320)
+        view.setNeedsLayout();view.layoutIfNeeded()
+        let firstEnd:CGFloat=2*round(320/0.56)
+        view.contentOffset.y=firstEnd-120
+        let before=view.contentOffset.y
+        view.update(config(4));view.setNeedsLayout();view.layoutIfNeeded()
+        XCTAssertEqual(view.contentOffset.y,before,accuracy:1)
+        XCTAssertGreaterThan(view.contentSize.height,firstEnd*2+400)
+        view.contentOffset.y=firstEnd+240+60
+        XCTAssertGreaterThan(view.contentOffset.y,firstEnd+240)
+        view.contentOffset.y=before
+        XCTAssertEqual(view.contentOffset.y,before,accuracy:1)
+        view.dispose()
+    }
+
     @MainActor func testZoomAndLayout() throws {
         for width:CGFloat in [320,360,390,430] {
             let size=CGSize(width:width,height:9000)
