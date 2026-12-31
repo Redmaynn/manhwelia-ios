@@ -289,6 +289,15 @@ final class ManhweliaAPI: ObservableObject {
         let _:EmptyResponse=try await request("/api/admin/community/reports/\(id)/resolve",method:"POST",body:[:])
     }
 
+    func reportComment(id:String,reason:String) async throws {
+        let _:EmptyResponse=try await request("/api/community/comments/\(id)/report",method:"POST",body:["reason":reason])
+    }
+    func editComment(id:String,body:String,spoiler:Bool) async throws {
+        let _:EmptyResponse=try await request("/api/community/comments/\(id)",method:"PATCH",body:["content":body,"spoiler":spoiler])
+    }
+    func removeComment(id:String) async throws {
+        let _:EmptyResponse=try await request("/api/community/comments/\(id)",method:"DELETE",body:[:])
+    }
     func reactToComment(id: String, reaction: String) async throws {
         guard reaction == "like" || reaction == "unlike" else { return }
         let _: EmptyResponse = try await request("/api/community/comments/\(id)/like", method: "POST", body: ["liked": reaction == "like"])

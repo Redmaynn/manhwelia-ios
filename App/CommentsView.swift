@@ -12,6 +12,11 @@ struct CommentsView: View {
     @State private var text = ""
     @State private var spoiler = false
     @State private var replyParent: CommunityComment?
+    @State private var editing:CommunityComment?
+    @State private var reporting:CommunityComment?
+    @State private var deleting:CommunityComment?
+    @State private var reportReason=""
+    @State private var notice:String?
     @State private var revealedSpoilers: Set<String> = []
     @State private var busy = false
     @State private var error: String?
@@ -30,6 +35,14 @@ struct CommentsView: View {
         Group {
             if inline { content } else { NavigationStack { content } }
         }.sheet(isPresented: $login) { NavigationStack { AccountView() }.environmentObject(api) }
+        .alert("Yorumu bildir",isPresented:Binding(get:{reporting != nil},set:{if !$0{reporting=nil}}),presenting:reporting){row in
+            TextField("Bildirme nedeni",text:$reportReason)
+            Button("Gönder"){Task{await report(row)}}
+            Button("Vazgeç",role:.cancel){}
+        }
+        .confirmationDialog("Yorum kaldırılsın mı?",isPresented:Binding(get:{deleting != nil},set:{if !$0{deleting=nil}}),titleVisibility:.visible,presenting:deleting){row in
+            Button("Yorumu kaldır",role:.destructive){Task{await remove(row)}}
+        }
         .onChange(of: api.user?.id) { id in if id != nil { login = false; Task { await load() } } }
     }
     private var content: some View {
@@ -60,7 +73,14 @@ struct CommentsView: View {
                                     Button { Task { await react(comment, value: comment.viewerReactions?.contains("like") == true ? "unlike" : "like") } } label: {
                                         Label("\(comment.likesCount ?? 0)", systemImage: comment.viewerReactions?.contains("like") == true ? "hand.thumbsup.fill" : "hand.thumbsup")
                                     }
-                                    if api.user != nil { Button("Yanıtla") { replyParent = comment }.font(MWType.chapter) }
+                                    if api.user != nil && comment.isDeleted != true {
+                                        Button("Yanıtla") { replyParent = comment;editing=nil }.font(MWType.chapter)
+                                        Menu {
+                                            if comment.canEdit==true {Button("Düzenle"){editing=comment;replyParent=nil;text=comment.body;spoiler=comment.isSpoiler==true}}
+                                            if comment.canDelete==true {Button("Kaldır",role:.destructive){deleting=comment}}
+                                            if comment.canEdit != true {Button("Bildir"){reportReason="";reporting=comment}}
+                                        }label:{Image(systemName:"ellipsis").frame(minWidth:32,minHeight:32)}
+                                    }
                                 }.font(MWType.chapter).tint(MWTheme.purple)
                                 if (comment.replies ?? 0)>0 {Button("Yanıtlar (\(comment.replies ?? 0))"){Task{await loadReplies(comment.id)}}.font(MWType.chapter)}
                                 ForEach(replies[comment.id] ?? []) {reply in HStack(alignment:.top){avatar(reply);VStack(alignment:.leading){Text(reply.author.displayName ?? reply.author.username ?? "Okuyucu").font(MWType.chapter);Text(reply.isDeleted == true ? "Yorum kaldırıldı." : reply.isSpoiler == true ? "Spoiler içeren yanıt" : reply.body).font(MWType.secondary)}}.padding(.leading,16)}
@@ -72,12 +92,14 @@ struct CommentsView: View {
                         if !inline && more { Button("Daha fazla yorum") { Task{await load(append:true)} }.disabled(loading) }
                         if loading && comments.isEmpty {ProgressView()}
                         if comments.isEmpty && !loading && error == nil { Text("Henüz yorum yok.").foregroundStyle(MWTheme.muted).frame(maxWidth: .infinity).padding(25) }
-                        if let error { Text(error).font(MWType.secondary).foregroundStyle(.orange) }
+                        if let error { Text(error).font(MWType.secondary).foregroundStyle(.orange);Button("Tekrar dene"){Task{await load()}} }
+                        if let notice {Text(notice).font(MWType.chapter).foregroundStyle(MWTheme.mint)}
                     }.padding(15).sheet(isPresented:$showAll) { CommentsView(targetType:targetType,targetId:targetId).environmentObject(api) }
     }
     @ViewBuilder private var composer: some View {
                 if !open {Text("Bu bölümde yorumlar kapalı.").font(MWType.chapter)} else if api.user != nil {
                     VStack(spacing: 9) {
+                        if editing != nil {HStack{Text("Yorum düzenleniyor").font(MWType.chapter);Spacer();Button("Vazgeç"){editing=nil;text=""}}}
                         if let replyParent {
                             HStack { Text("\(replyParent.author.displayName ?? "Okuyucu") kişisine yanıt").font(MWType.chapter).foregroundStyle(MWTheme.purple); Spacer(); Button { self.replyParent = nil } label: { Image(systemName: "xmark.circle.fill") }.tint(MWTheme.muted) }
                         }
@@ -86,7 +108,7 @@ struct CommentsView: View {
                         HStack {
                             Toggle("Spoiler", isOn: $spoiler).font(MWType.chapter).tint(MWTheme.purple)
                             Spacer()
-                            Button("Gönder") { Task { await send() } }.buttonStyle(.borderedProminent).tint(MWTheme.purple).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            Button(busy ? "Gönderiliyor…" : editing != nil ? "Kaydet" : "Gönder") { Task { await send() } }.buttonStyle(.borderedProminent).tint(MWTheme.purple).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.count>1500)
                         }
                     }.padding(14).background(MWTheme.background)
                 } else {
@@ -135,13 +157,22 @@ struct CommentsView: View {
         guard !busy else { return }
         busy = true; error = nil
         do {
-            try await api.postComment(targetType: targetType, targetId: targetId, parentId: replyParent?.id, body: text, isSpoiler: spoiler)
+            if let editing {try await api.editComment(id:editing.id,body:text,spoiler:spoiler)}
+            else {try await api.postComment(targetType: targetType, targetId: targetId, parentId: replyParent?.id, body: text, isSpoiler: spoiler)}
             let parent=replyParent?.id
-            text = ""; spoiler = false; replyParent = nil; await load();if let parent{await loadReplies(parent)}
+            text = ""; spoiler = false; replyParent = nil; editing=nil; await load();if let parent{await loadReplies(parent)}
         } catch { self.error = error.localizedDescription }
         busy = false
     }
 
+    private func report(_ comment:CommunityComment) async {
+        do {try await api.reportComment(id:comment.id,reason:reportReason);notice="Rapor ekibe gönderildi."}
+        catch{self.error=error.localizedDescription}
+    }
+    private func remove(_ comment:CommunityComment) async {
+        do {try await api.removeComment(id:comment.id);await load()}
+        catch{self.error=error.localizedDescription}
+    }
     private func react(_ comment: CommunityComment, value: String) async {
         guard api.user != nil else { error = "Tepki vermek için giriş yap."; return }
         do { try await api.reactToComment(id: comment.id, reaction: value); await load() }
