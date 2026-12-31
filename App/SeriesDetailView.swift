@@ -222,7 +222,7 @@ struct SeriesDetailView: View {
                             }
                             Image(systemName: "chevron.right").font(MWType.chapter).foregroundStyle(MWTheme.muted)
                         }.padding(.vertical,8).background(chapter.id == resumeID ? MWTheme.raised : Color.clear,in:RoundedRectangle(cornerRadius:12)).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).accessibilityIdentifier("chapter-"+chapter.id)
                     Divider()
                 }
                 if matches.count > chapterLimit {

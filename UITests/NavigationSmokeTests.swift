@@ -94,6 +94,42 @@ final class NavigationSmokeTests: XCTestCase {
         capture(app,name:"Reader after pinch")
     }
 
+    func testContinuousLiveChapterTransition() throws {
+        let app=XCUIApplication()
+        app.launchArguments += ["-mw-reader-auto-next","YES","-mw-reader-auto-scroll","NO","-mw_reader_layout","vertical","-mw-inline-comments","YES","-mw-reader-immersive","NO"]
+        app.launch()
+        let tabs=app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout:15))
+        tabs.buttons["Keşfet"].tap()
+        let card=app.buttons["catalog-series-26"]
+        XCTAssertTrue(card.waitForExistence(timeout:30))
+        card.tap()
+        let order=app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@","Sondan")).firstMatch
+        for _ in 0..<8 where !order.isHittable {app.swipeUp()}
+        XCTAssertTrue(order.isHittable)
+        order.tap()
+        let chapter=app.buttons["chapter-667"]
+        for _ in 0..<6 where !chapter.isHittable {app.swipeUp()}
+        XCTAssertTrue(chapter.isHittable)
+        chapter.tap()
+        let viewer=app.scrollViews["chapter-viewport"].firstMatch
+        XCTAssertTrue(viewer.waitForExistence(timeout:30))
+        let slider=app.sliders["Sayfaya git"]
+        XCTAssertTrue(slider.waitForExistence(timeout:15))
+        slider.adjust(toNormalizedSliderPosition:1)
+        let comments=app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH %@","Yorumlar ·")).firstMatch
+        for _ in 0..<24 where !comments.isHittable {viewer.swipeUp()}
+        XCTAssertTrue(comments.isHittable)
+        capture(app,name:"Continuous chapter comments")
+        XCTAssertTrue(app.buttons["active-chapter-667"].exists)
+        for _ in 0..<12 where app.buttons["active-chapter-667"].exists {viewer.swipeUp()}
+        XCTAssertFalse(app.buttons["active-chapter-667"].exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","active-chapter-")).firstMatch.exists)
+        capture(app,name:"Continuous next chapter")
+        for _ in 0..<24 where !app.buttons["active-chapter-667"].exists {viewer.swipeDown()}
+        XCTAssertTrue(app.buttons["active-chapter-667"].exists)
+    }
+
     func testLibraryAfterChapterOpen() throws {
         let app = XCUIApplication()
         app.launch()

@@ -143,7 +143,7 @@ struct ReaderView: View {
                             Text(data.series.title).font(MWType.chapter).lineLimit(1).foregroundStyle(MWTheme.muted)
                             HStack(spacing:5){Text("Bölüm "+data.chapter.chapterNumber.formatted());Image(systemName:"chevron.down").font(MWType.chapter)}.font(MWType.button).lineLimit(1).foregroundStyle(MWTheme.ink)
                         }
-                    }
+                    }.accessibilityIdentifier("active-chapter-"+data.chapter.id)
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -295,7 +295,7 @@ struct ReaderView: View {
                     else {ProgressView().tint(MWTheme.purple);Text("Sonraki bölüm hazırlanıyor").font(MWType.chapter)}
                 } else {Label("Aşağı kaydırarak okumaya devam et",systemImage:"arrow.down").font(MWType.secondary)}
             } else {Text("Güncel bölüme ulaştın.").font(MWType.card);Text("Yeni bölümler yayınlandığında okumaya devam edebilirsin.").font(MWType.secondary)}
-        }.padding(18).frame(maxWidth:.infinity,alignment:.leading).background(MWTheme.background)
+        }.padding(18).frame(maxWidth:.infinity,alignment:.leading).background(MWTheme.background).accessibilityIdentifier("chapter-end-"+part.chapter.id)
     }
 
     private func single(_ page:ChapterImage)->some View{
