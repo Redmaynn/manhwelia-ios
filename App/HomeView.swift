@@ -10,11 +10,12 @@ struct HomeView: View {
     @State private var spotlight: SpotlightConfiguration?
     @State private var spotlightSeries: [SeriesCard] = []
     @State private var showAllUpdates = false
+    @State private var surprise: SeriesCard?
     @Environment(\.horizontalSizeClass) private var horizontalSize
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 30) {
                 if let notice=api.libraryNotice{Text(notice).font(MWType.chapter).foregroundStyle(.orange).padding(.horizontal,16)}
                 if api.offlineCatalog {
                     Label("Çevrimdışı · Son kaydedilen katalog", systemImage: "wifi.slash").font(MWType.chapter).foregroundStyle(MWTheme.muted).padding(.horizontal, 18)
@@ -36,7 +37,7 @@ struct HomeView: View {
                             .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 18)
                     }.buttonStyle(PressFeedback())
                 }
-                ForEach(spotlight?.home ?? HomeSection.defaults) { section in
+                ForEach(spotlight?.homeConfigured == true ? (spotlight?.home ?? HomeSection.defaults) : HomeSection.defaults) { section in
                     if section.enabled { homeSection(section) }
                 }
             }.padding(.top,0).padding(.bottom,26)
@@ -59,6 +60,7 @@ struct HomeView: View {
                 .background(MWTheme.background)
         }
         .background(LinearGradient(colors: [artworkColor.opacity(0.19), MWTheme.background, MWTheme.background], startPoint: .topLeading, endPoint: .bottom).background(MWTheme.background).ignoresSafeArea())
+        .sheet(item: $surprise) { item in NavigationStack { SeriesDetailView(series:item) } }
         .navigationDestination(for: SeriesCard.self) { SeriesDetailView(series: $0) }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { api.refreshCatalog(); await load(); await loadSpotlight(force: true) }
@@ -69,6 +71,9 @@ struct HomeView: View {
     }
 
     @ViewBuilder private func homeSection(_ section: HomeSection) -> some View {
+        if !section.seriesIds.isEmpty {
+            collection(section, items:section.seriesIds.compactMap{id in spotlightSeries.first{Int($0.id)==id}})
+        } else {
         switch section.key {
         case "spotlight":
             let items=spotlightItems
@@ -78,12 +83,27 @@ struct HomeView: View {
             if !banners.isEmpty{VStack(alignment:.leading,spacing:10){Text(section.label).font(MWTheme.heading).padding(.horizontal,16);ForEach(banners.indices,id:\.self){idx in SpotlightSlide(banner:banners[idx].0,item:banners[idx].1).frame(height:270).clipShape(RoundedRectangle(cornerRadius:12)).padding(.horizontal,16)}}}
         case "continue": if !history.isEmpty{resumeShelf(title:section.label)}
         case "updates": if let items=data?.latest,!items.isEmpty{updates(items,title:section.label)}
-        case "new": shelf(section.label,items:Array((data?.newSeries ?? []).prefix(10)))
-        case "weekly": shelf(section.label,items:data?.trending ?? [])
-        case "recommendations": shelf(section.label,items:api.recommendations())
-        case "popular": ranking(section.label, data?.popular ?? [])
-        case "editor": shelf(section.label,items:data?.editorsPicks ?? [])
+        case "new": collection(section,items:data?.newSeries ?? [])
+        case "weekly": collection(section,items:data?.trending ?? [])
+        case "recommendations": collection(section,items:recommended)
+        case "popular": collection(section,items:data?.popular ?? [])
+        case "editor": collection(section,items:data?.editorsPicks ?? [])
+        case "genres": genreShelf(section.label)
+        case "completed": shelf(section.label,items:spotlightSeries.filter { ["completed","tamamlandı","complete"].contains($0.status?.lowercased() ?? "") })
+        case "rated": shelf(section.label,items:Array(spotlightSeries.filter{$0.ratingAvg != nil}.sorted{($0.ratingAvg ?? 0) > ($1.ratingAvg ?? 0)}.prefix(10)))
+        case "hidden": shelf(section.label,items:Array(spotlightSeries.reversed().filter{item in !history.contains{$0.seriesId == item.id} && !api.favoriteIDs.contains(item.id)}.prefix(6)))
+        case "random": if !spotlightSeries.isEmpty { randomCard }
         default: shelf(section.label,items:section.seriesIds.compactMap{id in spotlightSeries.first{Int($0.id)==id}})
+        }
+        }
+    }
+
+    @ViewBuilder private func collection(_ section:HomeSection, items:[SeriesCard]) -> some View {
+        let limited = Array(items.prefix(max(1,min(30,section.limit ?? 10))))
+        switch section.layout ?? "automatic" {
+        case "ranking": ranking(section.label,limited)
+        case "list": weekly(section.label,items:limited)
+        default: if section.key == "popular" && section.layout != "poster" { ranking(section.label,limited) } else if section.key == "weekly" && section.layout != "poster" { weekly(section.label,items:limited) } else { shelf(section.label,items:limited) }
         }
     }
 
@@ -195,6 +215,66 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    private var recommended: [SeriesCard] {
+        let personal = api.recommendations()
+        return personal.isEmpty ? Array((data?.popular ?? []).filter { item in !history.contains { $0.seriesId == item.id } }.prefix(6)) : personal
+    }
+
+    private func weekly(_ title: String, items: [SeriesCard]) -> some View {
+        VStack(alignment:.leading, spacing:12) {
+            if !items.isEmpty {
+                ShelfHeading(title)
+                ForEach(Array(items.prefix(5).enumerated()), id: \.element.id) { index, item in
+                    NavigationLink(value:item) {
+                        HStack(spacing:14) {
+                            Text(String(format:"%02d",index+1)).font(MWType.screen).foregroundStyle(MWTheme.lavender)
+                            CoverView(path:item.coverUrl,width:52)
+                            VStack(alignment:.leading,spacing:6) {
+                                Text(item.title).font(MWType.card).lineLimit(2)
+                                Label(item.displayRating,systemImage:"star.fill").font(MWType.chapter).foregroundStyle(MWTheme.gold)
+                            }
+                            Spacer()
+                            Image(systemName:"chevron.right").foregroundStyle(MWTheme.muted)
+                        }.padding(10).background(MWTheme.surface,in:RoundedRectangle(cornerRadius:12))
+                    }.buttonStyle(PressFeedback())
+                }
+            }
+        }.padding(.horizontal,18)
+    }
+
+    private func genreShelf(_ title: String) -> some View {
+        let topics = Array(Set(spotlightSeries.flatMap(\.topics))).sorted()
+        return VStack(alignment:.leading,spacing:12) {
+            if !topics.isEmpty {
+                ShelfHeading(title).padding(.horizontal,18)
+                ScrollView(.horizontal,showsIndicators:false) {
+                    LazyHGrid(rows:[GridItem(.fixed(84)),GridItem(.fixed(84))],spacing:10) {
+                        ForEach(topics,id:\.self) { topic in
+                            NavigationLink { CatalogView(pushed:true,initialGenre:topic) } label: {
+                                ZStack(alignment:.bottomLeading) {
+                                    RemoteArtwork(url:api.url(spotlightSeries.first{$0.topics.contains(topic)}?.coverUrl))
+                                    LinearGradient(colors:[.clear,MWTheme.background.opacity(0.95)],startPoint:.top,endPoint:.bottom)
+                                    Text(topic).font(MWType.card).padding(10)
+                                }.frame(width:140,height:84).clipped().clipShape(RoundedRectangle(cornerRadius:12))
+                            }.buttonStyle(PressFeedback())
+                        }
+                    }.padding(.horizontal,18)
+                }
+            }
+        }
+    }
+
+    private var randomCard: some View {
+        VStack(alignment:.leading,spacing:14) {
+            Image(systemName:"sparkles").font(.system(size:34)).foregroundStyle(MWTheme.lavender)
+            Text("Bugün ne okusam?").font(MWType.screen)
+            Text("Yeni bir hikâye keşfetmeye hazır mısın?").font(MWType.secondary)
+            Button { surprise = spotlightSeries.randomElement() } label: {
+                Label("Bana bir seri öner",systemImage:"dice.fill").font(MWType.button).padding(12).background(MWTheme.accent,in:RoundedRectangle(cornerRadius:10))
+            }.buttonStyle(PressFeedback())
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(22).background(LinearGradient(colors:[MWTheme.raised,MWTheme.surface],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:18)).padding(.horizontal,18)
     }
 
     private var spotlightItems: [(banner: SpotlightBanner, series: SeriesCard)] {

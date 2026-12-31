@@ -27,11 +27,11 @@ struct AuthenticationView: View {
     @State private var covers: [UIImage] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             masthead.id("auth-hero")
             Text(secondFactor ? "Girişini doğrula" : registering ? "Aramıza katıl" : "Tekrar hoş geldin")
                 .font(MWType.screen).fixedSize(horizontal:false,vertical:true)
-            Text(secondFactor ? "Doğrulama veya kurtarma kodunu gir." : registering ? "Favorilerini tek bir yerde topla." : "Kütüphanene ve okuma geçmişine erişmek için giriş yap.")
+            Text(secondFactor ? "Doğrulama veya kurtarma kodunu gir." : registering ? "Favorilerini tek bir yerde topla." : "Favori serilerin ve okuma geçmişin seni bekliyor.")
                 .font(MWType.secondary).foregroundStyle(MWTheme.muted).padding(.top,-6)
             fields.disabled(busy)
             if let message {
@@ -44,7 +44,7 @@ struct AuthenticationView: View {
                     Text(busy ? "Lütfen bekle…" : registering ? "Hesap oluştur" : secondFactor ? "Kodu doğrula" : "Giriş yap")
                     if !busy { Image(systemName:"arrow.right").accessibilityHidden(true) }
                 }.font(MWType.button).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:50)
-                    .background(MWTheme.accent, in:RoundedRectangle(cornerRadius:11))
+                    .background(LinearGradient(colors:[Color(red:0.55,green:0.27,blue:1),Color(red:0.66,green:0.33,blue:0.97)],startPoint:.leading,endPoint:.trailing), in:RoundedRectangle(cornerRadius:14))
             }.id("auth-submit").buttonStyle(AuthPress()).disabled(busy || !ready).opacity(ready || busy ? 1 : 0.72)
             HStack(spacing:6) {
                 Text(registering ? "Zaten üye misin?" : "Hesabın yok mu?").foregroundStyle(MWTheme.muted)
@@ -90,16 +90,16 @@ struct AuthenticationView: View {
                         HStack(spacing:8) {
                             ForEach(covers.indices,id:\.self) { i in
                                 Image(uiImage:covers[i]).resizable().scaledToFill()
-                                    .frame(width:max(115,geo.size.width * 1.27 / CGFloat(covers.count)),height:geo.size.height+86)
+                                    .frame(width:max(115,geo.size.width * 1.27 / CGFloat(covers.count)),height:geo.size.height+54)
                                     .clipShape(RoundedRectangle(cornerRadius:14)).offset(y:i.isMultiple(of:2) ? -26 : 8)
                             }
                         }.rotationEffect(.degrees(-9)).offset(y:12)
                     } else { Image("HomeArtwork").resizable().scaledToFill() }
                 }.clipped().accessibilityHidden(true)
-                LinearGradient(colors:[MWTheme.deep.opacity(0.12),MWTheme.soft.opacity(0.12),MWTheme.background.opacity(0.78),MWTheme.background],startPoint:.top,endPoint:.bottom)
+                LinearGradient(colors:[Color.clear,MWTheme.soft.opacity(0.04),MWTheme.background.opacity(0.48),MWTheme.background],startPoint:.top,endPoint:.bottom)
                 Brand().padding(.leading,20).padding(.bottom,6)
             }
-        }.frame(height:focus == nil ? (registering ? 116 : 156) : 48).padding(.horizontal,-20).padding(.top,-20)
+        }.frame(height:focus == nil ? (registering ? 220 : 300) : 48).padding(.horizontal,-20).padding(.top,-20)
     }
 
     private func row<Content:View>(_ id: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {

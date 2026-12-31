@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CatalogView: View {
     var pushed=false
+    var initialGenre = ""
     @State private var filters = false
     @EnvironmentObject private var api: ManhweliaAPI
     @State private var items: [SeriesCard] = []
@@ -182,7 +183,7 @@ struct CatalogView: View {
         .toolbarBackground(MWTheme.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .refreshable { api.refreshCatalog(); await load() }
-        .task { if items.isEmpty { await load() } }
+        .task { if !initialGenre.isEmpty { genre = initialGenre };  if items.isEmpty { await load() }  }
     }
 
     private func load() async {

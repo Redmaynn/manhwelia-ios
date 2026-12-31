@@ -13,6 +13,7 @@ struct SpotlightConfiguration: Codable {
     var items: [SpotlightBanner]
     var promotions:[SpotlightBanner]?
     var home:[HomeSection]?
+    var homeConfigured:Bool? = nil
 }
 struct SpotlightBanner: Codable, Identifiable, Equatable {
     var id = UUID().uuidString.lowercased()
@@ -81,12 +82,14 @@ struct HomeSection:Codable,Identifiable,Equatable {
     var title=""
     var enabled=true
     var seriesIds:[Int]=[]
+    var limit:Int? = nil
+    var layout:String? = nil
     var id:String{key}
     var label:String {
         if !title.isEmpty{return title}
-        switch key{case "spotlight":return "Spotlight";case "promotions":return "Duyurular";case "continue":return "Okumaya devam et";case "new":return "Yeni eklenenler";case "updates":return "Son güncellenenler";case "weekly":return "Haftanın popülerleri";case "recommendations":return "Sana özel";case "popular":return "Popüler seriler";case "editor":return "Editörün seçtikleri";default:return "Koleksiyon"}
+        switch key{case "spotlight":return "Spotlight";case "promotions":return "Duyurular";case "continue":return "Okumaya devam et";case "new":return "Yeni eklenenler";case "updates":return "Son güncellenenler";case "weekly":return "Haftanın popülerleri";case "genres":return "Türlere göre keşfet";case "completed":return "Tamamlanmış seriler";case "rated":return "En yüksek puanlılar";case "hidden":return "Gözünden kaçmış olabilir";case "random":return "Bugün ne okusam?";case "recommendations":return "Sana özel";case "popular":return "Popüler seriler";case "editor":return "Editörün seçtikleri";default:return "Koleksiyon"}
     }
-    static var defaults:[Self]{["spotlight","promotions","continue","updates","popular","new","editor","weekly","recommendations"].map{Self(key:$0)}}
+    static var defaults:[Self]{["spotlight","promotions","continue","popular","updates","recommendations","weekly","new","editor","genres","completed","rated","hidden","random"].map{Self(key:$0)}}
 }
 struct StudioDashboardData:Decodable{
     let seriesCount:Int

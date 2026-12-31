@@ -56,7 +56,11 @@ struct HomeLayoutEditor:View{
                 VStack(alignment:.leading,spacing:8){
                     Toggle(section.label,isOn:$section.enabled)
                     TextField("Özel başlık",text:$section.title).font(MWType.body)
-                    if section.key.hasPrefix("collection-"){
+                    Stepper("Seri sayısı: \(section.limit ?? 10)",value:Binding(get:{section.limit ?? 10},set:{section.limit=$0}),in:1...30)
+                    Picker("Kart görünümü",selection:Binding(get:{section.layout ?? "automatic"},set:{section.layout=$0})) {
+                        Text("Otomatik").tag("automatic"); Text("Kapak").tag("poster"); Text("Sıralama").tag("ranking"); Text("Liste").tag("list")
+                    }
+                    if !["spotlight","promotions","continue","updates","genres","random"].contains(section.key){
                         NavigationLink("Seri seç (\(section.seriesIds.count))"){
                             List(series){item in
                                 if let id=Int(item.id){Toggle(item.title,isOn:Binding(get:{section.seriesIds.contains(id)},set:{on in if on{if !section.seriesIds.contains(id){section.seriesIds.append(id)}}else{section.seriesIds.removeAll{$0==id}}}))}
@@ -64,14 +68,15 @@ struct HomeLayoutEditor:View{
                         }
                     }
                 }
-            }.onMove{sections.move(fromOffsets:$0,toOffset:$1)}
+            }.onMove{sections.move(fromOffsets:$0,toOffset:$1)}.onDelete{sections.remove(atOffsets:$0)}
+            Menu("Bölüm ekle") { ForEach(HomeSection.defaults.filter{candidate in !sections.contains{$0.key == candidate.key}}) { candidate in Button(candidate.label){sections.append(candidate)} } }
             Button("Özel koleksiyon oluştur"){sections.append(HomeSection(key:"collection-"+UUID().uuidString.lowercased(),title:"Yeni koleksiyon"))}
             Button("Varsayılan düzen"){sections=HomeSection.defaults}
-            Button("Düzeni kaydet"){Task{await save()}}.disabled(config==nil||busy)
+            Button("Düzeni yayınla"){Task{await save()}}.disabled(config==nil||busy)
             if busy{ProgressView()}
         }.navigationTitle("Ana sayfa düzeni").toolbar{EditButton()}.task{await load()}
     }
-    private func load()async{do{let c=try await api.studioSpotlight();config=c;sections=c.home ?? HomeSection.defaults;series=try await api.discover()}catch{message=error.localizedDescription}}
+    private func load()async{do{let c=try await api.studioSpotlight();config=c;sections=c.homeConfigured == false ? HomeSection.defaults : (c.home ?? HomeSection.defaults);series=try await api.discover()}catch{message=error.localizedDescription}}
     private func save()async{guard let config else{return};busy=true;defer{busy=false};do{self.config=try await api.changeSpotlight(.init(revision:config.revision,action:"home",home:sections));message="Düzen kaydedildi."}catch{message=error.localizedDescription}}
 }
 struct StudioAssets:View{
