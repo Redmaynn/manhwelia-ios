@@ -114,11 +114,7 @@ struct AccountView: View {
 
                 Link("Gizlilik",destination:URL(string:"https://manhwelia.com/legal#privacy")!)
                 Link("Kullanım koşulları",destination:URL(string:"https://manhwelia.com/legal#terms")!)
-            }.padding(20)}.background(MWTheme.background).navigationTitle("Ayarlar").toolbar{Button("Bitti"){showAccountSettings=false}}.sheet(isPresented:$showReadingSettings){ReaderSettingsView(api:api,layout:$readerLayout,direction:$readerDirection,autoScroll:$readerAutoScroll,speed:$readerSpeed,background:$readerBackground,gap:$readerGap,dim:$readerDim)}}}
-        .sheet(isPresented: $showReadingSettings) {
-            ReaderSettingsView(api: api, layout: $readerLayout, direction: $readerDirection, autoScroll: $readerAutoScroll,
-                               speed: $readerSpeed, background: $readerBackground, gap: $readerGap, dim: $readerDim)
-        }
+            }.padding(20)}.background(MWTheme.background).navigationTitle("Ayarlar").toolbar{Button("Kapat"){showAccountSettings=false}}.sheet(isPresented:$showReadingSettings){ReaderSettingsView(api:api,layout:$readerLayout,direction:$readerDirection,autoScroll:$readerAutoScroll,speed:$readerSpeed,background:$readerBackground,gap:$readerGap,dim:$readerDim)}}}
         .task { if !api.authChecked { await api.loadSession() } }
     }
 }
